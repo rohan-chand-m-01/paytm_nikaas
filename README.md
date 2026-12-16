@@ -1,18 +1,31 @@
-<p align="center">
+<div align="center">
   <a href="https://ibb.co/bgXKDr8r">
-    <img src="https://i.ibb.co/RpcDdCVC/Gemini-Generated-Image-e6403d4938c22808.png" alt="Nikaas project visual" width="360" />
+    <img src="https://i.ibb.co/RpcDdCVC/Gemini-Generated-Image-e6403d4938c22808.png" alt="Nikaas project visual" width="280" />
   </a>
-</p>
 
-# Nikaas
+  <h1>Nikaas</h1>
 
-### Export collections, matched to the paperwork that closes them.
+  <p><strong>Export collections, matched to the paperwork that closes them.</strong></p>
+
+  <p>
+    <a href="https://nextjs.org/"><img alt="Next.js" src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" /></a>
+    <a href="https://www.typescriptlang.org/"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" /></a>
+    <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" /></a>
+    <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" /></a>
+    <a href="https://www.postgresql.org/"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" /></a>
+    <a href="https://temporal.io/"><img alt="Temporal" src="https://img.shields.io/badge/Temporal-111111?style=for-the-badge&logo=temporal&logoColor=white" /></a>
+    <a href="https://azure.microsoft.com/"><img alt="Microsoft Azure" src="https://img.shields.io/badge/Microsoft_Azure-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white" /></a>
+    <a href="https://redis.io/"><img alt="Redis" src="https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white" /></a>
+  </p>
+
+  <p><sub>PROPOSED STACK &nbsp;·&nbsp; CONCEPT AND PILOT PROPOSAL</sub></p>
+
+  <p><a href="https://github.com/rohan-chand-m-01/paytm_nikaas">View the project repository</a></p>
+</div>
 
 Nikaas is a proposed export collections and reconciliation platform for Indian small businesses. It connects an inbound export receipt to the invoice, shipping bill, remittance advice and supporting evidence behind it, then prepares a reviewable closure pack for the exporter and its authorised dealer bank.
 
-**Product stage:** concept and pilot proposal. This repository currently contains the product brief and proposed reference architecture. The technology choices below are recommendations, not a claim that these services or integrations are implemented.
-
-**Project:** [Paytm Nikaas on GitHub](https://github.com/rohan-chand-m-01/paytm_nikaas)
+This repository currently contains the product brief and proposed reference architecture. The badges above describe the recommended stack, not technologies already implemented in this repository.
 
 ## The problem
 
