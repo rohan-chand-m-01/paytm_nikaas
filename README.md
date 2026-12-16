@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://ibb.co/bgXKDr8r">
+    <img src="https://i.ibb.co/RpcDdCVC/Gemini-Generated-Image-e6403d4938c22808.png" alt="Nikaas project visual" width="360" />
+  </a>
+</p>
+
 # Nikaas
 
 ### Export collections, matched to the paperwork that closes them.
