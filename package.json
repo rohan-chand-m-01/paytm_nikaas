@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "pilot:member": "tsx --env-file-if-exists=.env.local scripts/pilot-member.ts",
+    "pilot:migrate-sandbox": "tsx --env-file-if-exists=.env.local scripts/migrate-sandbox.ts",
     "bolna:relay": "node --env-file=.env.local scripts/bolna-webhook-relay.mjs",
     "typecheck": "tsc --noEmit"
   },
