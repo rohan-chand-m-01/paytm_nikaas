@@ -8,6 +8,9 @@ import { maxPdfMiB } from "@/lib/pilot/evidence";
 import { pilotVoiceAvailable } from "@/lib/pilot/bolna";
 import { inr, usd } from "@/lib/nikaas";
 import { EvidenceUpload, PilotForm } from "@/components/pilot-forms";
+import { MockRails } from "@/components/mock-rails";
+import { mockEnabled } from "@/lib/mock/adapters";
+import { mockCaseActivity } from "@/lib/mock/service";
 import { progress } from "../actions";
 
 function daysUntil(dueOn: string) {
@@ -30,6 +33,13 @@ export default async function PilotCasePage({ params }: { params: Promise<{ id: 
   const remittances = documents.filter(({ kind }) => kind === "remittance");
   const root = `/api/pilot/cases/${id}`;
   const review = entry.review;
+  const canMockSubmit = member.role === "operations" && entry.decision?.outcome === "approve"
+    && ["approved", "submitted", "accepted"].includes(entry.state);
+  const canMockCreate = member.role === "exporter" && member.id === entry.created_by && entry.state === "draft";
+  const mock = mockEnabled() ? await mockCaseActivity(member, id) : null;
+  const latestSettlement = mock?.settlements.at(-1);
+  const totalFee = mock?.settlements.reduce((total, payment) => total + payment.swiftFeeDeductedUSD, 0) ?? 0;
+  const netCents = mock?.settlements.reduce((total, payment) => total + Math.round(payment.txnAmountUSD * 100) - payment.swiftFeeDeductedUSD * 100, 0) ?? 0;
   const checkers = entry.state === "review" && entry.created_by === member.id ? await listWhatsAppCheckers(member) : [];
   const canCall = entry.state === "review" && entry.created_by === member.id && review?.shippingBill !== "SELF_DECL_10L"
     && await pilotVoiceAvailable(member);
@@ -48,6 +58,8 @@ export default async function PilotCasePage({ params }: { params: Promise<{ id: 
       {entry.decision && <p>Checker note · {entry.decision.note}</p>}
       {entry.bank && <p>Bank record · {entry.bank.reference} · {entry.bank.note}</p>}
     </section>
+    {mock && (canMockCreate || canMockSubmit || mock.order || mock.receipts.length > 0) &&
+      <MockRails caseId={id} {...mock} canCreate={canMockCreate} canSubmit={canMockSubmit} />}
     <section className="workspace pilot-panel">
       <h2>Source evidence</h2>
       {documents.map((document) => <details className="pilot-document" key={document.id}>
@@ -64,11 +76,11 @@ export default async function PilotCasePage({ params }: { params: Promise<{ id: 
     {(editable && remittances.length > 0) && <section className="workspace pilot-panel">
       <h2>Reconcile receipt</h2>
       <PilotForm action={progress.bind(null, id, "submit")} label="Send to checker">
-        <label>Net received (USD)<input name="receivedUsd" type="number" min="0.01" step="0.01" defaultValue={review?.receivedUsd} required /></label>
-        <label>Bank fees (USD)<input name="feeUsd" type="number" min="0" step="0.01" defaultValue={review?.feeUsd ?? 0} required /></label>
-        <label>Bank FX rate (INR per USD)<input name="rate" type="number" min="1" max="1000" step="any" defaultValue={review?.rate} required /></label>
-        <label>FX source or reference<input name="fxReference" defaultValue={review?.fxReference} maxLength={160} required /></label>
-        <label>Bank remittance reference<input name="remittanceRef" defaultValue={review?.remittanceRef} maxLength={100} required /></label>
+        <label>Net received (USD)<input name="receivedUsd" type="number" min="0.01" step="0.01" defaultValue={latestSettlement ? netCents / 100 : review?.receivedUsd} required /></label>
+        <label>Bank fees (USD)<input name="feeUsd" type="number" min="0" step="0.01" defaultValue={latestSettlement ? totalFee : review?.feeUsd ?? 0} required /></label>
+        <label>Bank FX rate (INR per USD)<input name="rate" type="number" min="1" max="1000" step="any" defaultValue={latestSettlement?.fxRateINR ?? review?.rate} required /></label>
+        <label>FX source or reference<input name="fxReference" defaultValue={latestSettlement ? "Mock PPSL locked rate" : review?.fxReference} maxLength={160} required /></label>
+        <label>Bank remittance reference<input name="remittanceRef" defaultValue={latestSettlement?.utrNumber ?? review?.remittanceRef} maxLength={100} required /></label>
         <label>Shipping bill or SELF_DECL_10L<input name="shippingBill" defaultValue={review?.shippingBill} maxLength={13} required /></label>
         <label>Remittance source<select name="documentId" defaultValue={review?.anchor.documentId} required>{remittances.map((doc) => <option key={doc.id} value={doc.id}>{doc.name}</option>)}</select></label>
         <label>Source page<input name="page" type="number" min={1} defaultValue={review?.anchor.page ?? 1} required /></label>

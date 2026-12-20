@@ -8,7 +8,7 @@ type State = { error?: string };
 export function PilotForm({ action, label, children }: {
   action: (state: State, form: FormData) => Promise<State>;
   label: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [state, submit, pending] = useActionState(action, {});
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -18,7 +18,7 @@ export function PilotForm({ action, label, children }: {
     startTransition(() => submit(values));
   }
   return <form onSubmit={onSubmit} className="pilot-form">
-    <div className="pilot-fields">{children}</div>
+    {children && <div className="pilot-fields">{children}</div>}
     {state.error && <p className="error-text" role="alert">{state.error}</p>}
     <button className="primary-button" type="submit" disabled={pending}>{pending ? "Saving…" : label}</button>
   </form>;
