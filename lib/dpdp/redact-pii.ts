@@ -1,6 +1,6 @@
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const LABELED_ACCOUNT = /\b(?:bank\s*)?(?:account|acct|a\/c)(?:\s*(?:number|no\.?|#))?\s*[:=-]?\s*((?:\d[\s-]?){7,17}\d)\b/gi;
-const LONG_NUMBER = /(?<![A-Z0-9])\+?(?:\d[\s().-]?){8,17}\d(?![A-Z0-9])/gi;
+const LONG_NUMBER = /(?<![A-Z0-9])\+?(?:\d[\s().-]?){6,17}\d(?![A-Z0-9])/gi;
 
 export type RedactionResult = { text: string; redacted: boolean };
 
@@ -16,7 +16,8 @@ export function redactPII(input: string): RedactionResult {
   });
   text = text.replace(LONG_NUMBER, (candidate) => {
     const digits = candidate.replace(/\D/g, "");
-    if (digits.length < 9 || digits.length > 18) return candidate;
+    const formatted = /[+\s().-]/.test(candidate);
+    if (digits.length < 7 || digits.length > 18 || (digits.length < 9 && !formatted)) return candidate;
     redacted = true;
     return digits.length <= 15 ? "[REDACTED PHONE]" : "[REDACTED BANK ACCOUNT]";
   });
