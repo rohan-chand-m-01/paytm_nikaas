@@ -28,7 +28,8 @@ export function Settlement({ access, sessionError }: { access: VoiceAccess | nul
     setError("");
     setBusy(action);
     try {
-      if (action === "settle" && access) {
+      let payoutAt = settledAt;
+      if ((action === "settle" || action === "pack") && !payoutAt && access) {
         const response = await fetch("/api/settlement/payout", {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-stage-token": access.token },
@@ -36,12 +37,17 @@ export function Settlement({ access, sessionError }: { access: VoiceAccess | nul
         });
         const data = await response.json();
         if (!response.ok || typeof data.settledAt !== "string") throw new Error(data.error || "The sandbox payout could not be recorded.");
+        payoutAt = data.settledAt;
         if (useNikaasStore.getState().caseId === caseId) setSettledAt(data.settledAt);
       }
-      if (settledAt && action === "efira") await downloadEfira({ caseId, details, settledAt });
-      if (settledAt && action === "pack" && maker && checker) await downloadClosurePack({ caseId, scenario, details, maker, checker, settledAt });
+      if (action === "efira" && payoutAt) await downloadEfira({ caseId, details, settledAt: payoutAt });
+      if (action === "pack" && maker && checker && payoutAt) {
+        await downloadClosurePack({ caseId, scenario, details, maker, checker, settledAt: payoutAt });
+      }
     } catch {
-      setError(action === "settle" ? "The sandbox payout could not be recorded. Try again." : "Could not generate the PDF. Try again.");
+      setError(action === "settle" || (action === "pack" && !settledAt)
+        ? "The simulated AD bank payout or report could not be completed. Try again."
+        : "Could not generate the PDF. Try again.");
     } finally {
       setBusy(null);
     }
@@ -74,14 +80,14 @@ export function Settlement({ access, sessionError }: { access: VoiceAccess | nul
     {!maker ? <div className={`notice exception-banner ${urgent ? "danger" : "warning"}`} role={urgent ? "alert" : "status"}>
       <TriangleAlert size={18} /><div><strong>{exceptionTitle}</strong><p>{exceptionBody}</p></div>
     </div> : <div className="notice verified" role="status"><Check size={18} /><div>
-      <strong>{closed ? "Closure Pack available" : "Maker confirmation recorded"}</strong>
-      <p>{checker ? checker.source === "whatsapp" ? `MSME checker ${checker.recipient ?? ""} approved on WhatsApp.` : checker.source === "stage" ? "Stage checker approval recorded." : "Checker approval recorded." : "Open MSME Authorized Checker Approval to review this case."}</p>
+      <strong>{closed ? "Closure Pack available" : checker ? "Checker approval recorded" : "Maker confirmation recorded"}</strong>
+      <p>{checker ? `${checker.source === "whatsapp" ? `MSME checker ${checker.recipient ?? ""} approved on WhatsApp.` : checker.source === "stage" ? "Stage checker approval recorded." : "Checker approval recorded."}${settledAt ? " The closure report is ready." : " Finalize the simulated payout to download the report."}` : "Open MSME Authorized Checker Approval to review this case."}</p>
     </div></div>}
     {(error || sessionError) && <p className="error-text" role="alert">{error || sessionError}</p>}
     <div className="stage-actions settlement-actions">
       <button type="button" className="secondary-button" onClick={() => setPanel("evidenceOpen", true)}><FileSearch size={17} /> Inspect PDF Evidence</button>
       {!maker ? <button type="button" className="primary-button" onClick={() => setPanel("voiceOpen", true)}><Headphones size={17} /> Resolve via Voice AI</button>
-        : closed ? <button type="button" className="primary-button" disabled={!!busy} onClick={() => submit("pack")}><Download size={17} /> {busy === "pack" ? "Preparing PDF…" : "Download AD Bank Closure Pack (PDF)"}</button>
+        : checker ? <button type="button" className="primary-button" disabled={!!busy || !access} onClick={() => submit("pack")}><Download size={17} /> {busy === "pack" ? "Preparing PDF…" : settledAt ? "Download AD Bank Closure Pack (PDF)" : "Finalize & Download Closure Pack"}</button>
           : <button type="button" className="primary-button" onClick={() => setPanel("checkerOpen", true)}><MessageCircle size={17} /> {whatsappStatus === "pending" ? "Check WhatsApp status" : "MSME Authorized Checker Approval"}</button>}
     </div>
     {maker?.source === "bolna" && <button type="button" className="text-button settlement-call-link" onClick={() => setPanel("voiceOpen", true)}><Headphones size={15} /> View Bolna read-back</button>}

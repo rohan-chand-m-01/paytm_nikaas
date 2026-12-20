@@ -8,6 +8,7 @@ import { countries } from "@/lib/duty";
 import type { FxReference } from "@/lib/fx-reference";
 import { FX_RATE, inr, parseUsd, usd, type Country, type Pricing, type Quote } from "@/lib/nikaas";
 import { useNikaasStore } from "@/lib/use-nikaas-store";
+import { DpdpAuditDrawer } from "./dpdp/audit-drawer";
 
 const ticks = ["Parsing item semantics", "Mapping HS / SAC code", "Checking ₹25L PA-CB cap"];
 
@@ -19,6 +20,7 @@ export function ExportLink({ onQuote }: { onQuote: (quote: Quote) => void }) {
   const [reference, setReference] = useState<FxReference>({ rate: FX_RATE, source: "sandbox" });
   const amount = parseUsd(draft.usd);
   const [pricing, setPricing] = useState<Pricing | null>(null);
+  const [auditEvents, setAuditEvents] = useState<string[]>([]);
   const guard = screenExport(draft.description, (classification ? pricing?.landedUsd : null) ?? amount ?? 0, reference.rate);
   const blocked = guard.route !== "pa-cb";
 
@@ -63,6 +65,8 @@ export function ExportLink({ onQuote }: { onQuote: (quote: Quote) => void }) {
       if (useNikaasStore.getState().revision !== revision || window.location.pathname !== pathname) return;
       if (result.data.reference) setReference(result.data.reference);
       if (result.data.pricing) setPricing(result.data.pricing);
+      setAuditEvents(Array.isArray(result.data.dpdp_audit_events)
+        ? result.data.dpdp_audit_events.filter((event: unknown): event is string => typeof event === "string") : []);
       if (result.data.classification) setClassification(result.data.classification);
       if (!result.ok) {
         setIssue(result.data.error);
@@ -140,6 +144,7 @@ export function ExportLink({ onQuote }: { onQuote: (quote: Quote) => void }) {
           {running ? "Classifying export…" : "Generate & Open Buyer Checkout Link"} <ArrowRight size={17} />
         </button>
       </div>
+      {classification && <DpdpAuditDrawer events={auditEvents} />}
     </form>
   );
 }

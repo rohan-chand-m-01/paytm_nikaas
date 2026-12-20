@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { screenExport } from "./guardrails";
 import { FX_RATE, QUOTE_TTL_MS, convertedAmount, type BuyerQuote, type Classification, type Payment, type Pricing, type Quote } from "./nikaas";
+import { createDpdpConsentId } from "./dpdp/consent";
 
 const runtime = globalThis as typeof globalThis & {
   nikaasQuotes?: Map<string, Quote>;
@@ -24,7 +25,7 @@ function ensureBuyerLink(quote: Quote) {
 }
 
 export function makeQuote(description: string, usd: number, classification: Classification, rate = FX_RATE, buyerToken?: string,
-  context: Pricing & { shippingReference?: string } = {}): Quote | null {
+  context: Pricing & { shippingReference?: string; dpdp_consent_id?: string; dpdp_audit_events?: string[]; pii_redaction_verified?: boolean } = {}): Quote | null {
   const rules = screenExport(description, context.landedUsd ?? usd, rate);
   if (rules.route !== "pa-cb" || classification.confidence < 0.8) return null;
   const now = Date.now();
@@ -32,7 +33,8 @@ export function makeQuote(description: string, usd: number, classification: Clas
     if (now - quote.expiresAt >= RETENTION_MS) removeQuote(id, quote);
   }
   const quote: Quote = {
-    ...context, quote_id: randomUUID(), description, usd, rate, inr: convertedAmount(usd, rate),
+    ...context, dpdp_consent_id: context.dpdp_consent_id ?? createDpdpConsentId(now),
+    quote_id: randomUUID(), description, usd, rate, inr: convertedAmount(usd, rate),
     expiresAt: now + QUOTE_TTL_MS, classification, paidAt: null, buyer_token: buyerToken,
   };
   quotes.set(quote.quote_id, quote);
@@ -67,16 +69,17 @@ export function buyerQuoteDetails(quote: Quote, token: string): BuyerQuote {
   const { description, usd, inr, rate, expiresAt, paidAt } = quote;
   const { country, dutyRate, dutyUsd, landedUsd, paymentMethod, payerName } = quote;
   return { description, usd, inr, rate, expiresAt, paidAt, country, dutyRate, dutyUsd, landedUsd,
-    paymentMethod, payerName, reference: token.slice(0, 8).toUpperCase() };
+    paymentMethod, payerName, dpdp_consent_id: quote.dpdp_consent_id,
+    dpdp_audit_events: quote.dpdp_audit_events, reference: token.slice(0, 8).toUpperCase() };
 }
 
 export function renewQuote(id: string, rate: number): Quote | null {
   const current = findCheckoutQuote(id);
   if (!current) return null;
   if (current.paidAt || Date.now() < current.expiresAt) return current;
-  const { country, dutyRate, dutyUsd, landedUsd, shippingReference } = current;
+  const { country, dutyRate, dutyUsd, landedUsd, shippingReference, dpdp_consent_id, dpdp_audit_events, pii_redaction_verified } = current;
   const fresh = makeQuote(current.description, current.usd, current.classification, rate, current.buyer_token,
-    { country, dutyRate, dutyUsd, landedUsd, shippingReference });
+    { country, dutyRate, dutyUsd, landedUsd, shippingReference, dpdp_consent_id, dpdp_audit_events, pii_redaction_verified });
   if (fresh) renewed.set(current.quote_id, fresh.quote_id);
   return fresh;
 }

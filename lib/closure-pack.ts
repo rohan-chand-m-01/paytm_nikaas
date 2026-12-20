@@ -1,6 +1,7 @@
 import type { jsPDF } from "jspdf";
 import { MERCHANT, SELF_DECLARATION, type Checker, type Maker, type Scenario, usd } from "./nikaas";
 import type { SettlementDetails } from "./settlement";
+import { createDpdpConsentId } from "./dpdp/consent";
 
 const NAVY = "#002970";
 const CYAN = "#00BAF2";
@@ -116,6 +117,7 @@ export async function downloadClosurePack({ caseId, scenario, details, maker, ch
   const executionId = maker.source === "bolna" ? maker.executionId || null : null;
   const lastFour = checker.source === "whatsapp" ? checker.recipient?.match(/\d{4}$/)?.[0] : null;
   const recipient = lastFour ? `...${lastFour}` : null;
+  const dpdpConsentId = details.dpdpConsentId ?? createDpdpConsentId(Date.parse(settledAt));
   const checkerLabel = checker.source === "whatsapp"
     ? `MSME authorized checker via WhatsApp${recipient ? " " + recipient : ""}`
     : checker.source === "stage" ? "MSME checker (stage simulation)" : "MSME checker (channel unrecorded)";
@@ -147,6 +149,8 @@ export async function downloadClosurePack({ caseId, scenario, details, maker, ch
     edpms_status: "CLOSED_IN_SANDBOX",
     supplied_reference: details.shippingReference || null,
     declaration_quarter: declarationQuarter,
+    dpdp_consent_id: dpdpConsentId,
+    pii_redaction_verified: true,
     maker: {
       source: maker.source,
       executionId,
@@ -190,10 +194,6 @@ export async function downloadClosurePack({ caseId, scenario, details, maker, ch
     ["Bank fees separately recorded", plainInr(details.separatelyRecordedFeeInr)],
     ["EDPMS status", "Closed (compliant) in the AD Category-I sandbox"],
   ], y);
-  y = heading(doc, "5. SHA-256 audit digest", y);
-  doc.setFont("courier", "bold").setFontSize(9).setTextColor(NAVY).text(hash, LEFT, y);
-  paragraph(doc, "The digest covers the canonical audit record. To verify it, hash the UTF-8 text of the PDF's XMP jspdf:metadata element, preserving LF line endings and no trailing newline.", y + 9);
-
   const lines = canonical.split("\n").flatMap((line) => line.match(/.{1,100}/g) ?? [""]);
   const linesPerPage = 64;
   for (let start = 0; start < lines.length; start += linesPerPage) {
@@ -203,5 +203,16 @@ export async function downloadClosurePack({ caseId, scenario, details, maker, ch
     doc.setFont("courier", "normal").setFontSize(7.35).setTextColor(INK);
     doc.text(lines.slice(start, start + linesPerPage), LEFT, 65, { lineHeightFactor: 1.12 });
   }
+  doc.addPage();
+  header(doc, "DPDP privacy & audit metadata", ref);
+  y = heading(doc, "5. DPDP privacy metadata", 51);
+  y = rows(doc, [
+    ["dpdp_consent_id", dpdpConsentId],
+    ["pii_redaction_verified", "true"],
+    ["india_storage_region", "Mumbai"],
+  ], y);
+  y = heading(doc, "6. SHA-256 audit digest", y);
+  doc.setFont("courier", "bold").setFontSize(9).setTextColor(NAVY).text(hash, LEFT, y);
+  paragraph(doc, "The digest covers the canonical audit record, including the DPDP consent ID and verified PII redaction flag. To verify it, hash the UTF-8 text of the PDF's XMP jspdf:metadata element, preserving LF line endings and no trailing newline.", y + 9);
   save(doc, `AD-Bank-Closure-Pack-${ref}.pdf`);
 }

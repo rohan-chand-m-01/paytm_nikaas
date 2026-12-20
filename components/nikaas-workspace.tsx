@@ -14,6 +14,8 @@ import { Settlement } from "./settlement";
 import { EvidenceInspector } from "./evidence-inspector";
 import { ClarifyDrawer, VoiceDrawer } from "./voice-drawer";
 import { WhatsAppChecker } from "./whatsapp-checker";
+import { DpdpAuditDrawer } from "./dpdp/audit-drawer";
+import { DpdpConsentFooter } from "./dpdp/consent-footer";
 
 const roles = [
   { path: "/exporter", label: "Exporter Studio" },
@@ -213,6 +215,10 @@ export function NikaasWorkspace({ role, params = {} }: { role: Role; params?: Pa
       </section>}
       <footer className="workspace-footer">
         <span><LockKeyhole size={14} /> Sandbox · Simulated fund movement and bank decisions</span>
+        {quote?.dpdp_consent_id && <div className="dpdp-footer-tools">
+          <DpdpConsentFooter consentId={quote.dpdp_consent_id} />
+          <DpdpAuditDrawer events={quote.dpdp_audit_events ?? []} />
+        </div>}
       </footer>
     </main>
     {atSettlement && evidenceOpen && <EvidenceInspector details={details} split={scenario === "split"}

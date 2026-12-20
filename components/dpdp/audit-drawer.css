@@ -1,0 +1,36 @@
+.dpdp-audit-drawer {
+  width: 100%;
+  color: var(--muted);
+  font-size: 11px;
+}
+.dpdp-audit-drawer summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 700;
+}
+.dpdp-audit-drawer > div { padding: 5px 0 0 13px; }
+.dpdp-audit-drawer p { margin: 2px 0; }
+.dpdp-consent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid #dcebe3;
+  border-radius: 999px;
+  background: #f5fbf7;
+  color: #247047;
+  font-size: 10px;
+  font-weight: 740;
+  white-space: nowrap;
+}
+.dpdp-consent-pill svg { flex: 0 0 auto; }
+.dpdp-footer-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+@media (max-width: 560px) {
+  .dpdp-consent-pill { white-space: normal; }
+  .dpdp-footer-tools { align-items: flex-start; }
+}

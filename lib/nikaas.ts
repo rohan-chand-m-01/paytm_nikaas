@@ -37,6 +37,9 @@ export type Classification = {
 };
 export type Quote = Pricing & Payment & {
   shippingReference?: string;
+  dpdp_consent_id?: string;
+  dpdp_audit_events?: string[];
+  pii_redaction_verified?: boolean;
   quote_id: string;
   buyer_token?: string;
   description: string;
@@ -49,6 +52,8 @@ export type Quote = Pricing & Payment & {
 };
 export type BuyerQuote = Pricing & Payment & Pick<Quote, "description" | "usd" | "rate" | "inr" | "expiresAt" | "paidAt"> & {
   reference: string;
+  dpdp_consent_id?: string;
+  dpdp_audit_events?: string[];
 };
 export type Maker = {
   shipping_bill_no: string;

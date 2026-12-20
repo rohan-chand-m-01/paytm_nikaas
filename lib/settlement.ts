@@ -29,6 +29,7 @@ export function settlementDetails(scenario: Scenario | null, quote: Quote | null
     country, countryName: countries[country], buyer: quote?.payerName ?? demoBuyer(country), allocations,
     kind: quote?.classification.kind ?? "HS" as const,
     shippingReference: quote?.shippingReference ?? (scenario ? SHIPPING_BILL : ""),
+    dpdpConsentId: quote?.dpdp_consent_id ?? null,
     dutyUsd: quote?.dutyUsd ?? null, landedUsd: quote?.landedUsd ?? null,
     description, amount, rate, grossInr, feeUsd, feeInr, writeoffInr, netUsd,
     netInr: roundMoney(grossInr - feeInr),

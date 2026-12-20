@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { screenExport } from "./guardrails";
 import { convertedAmount, QUOTE_TTL_MS, type Quote, type Payment } from "./nikaas";
 import { pilotDatabase, pilotEnabled } from "./pilot/db";
+import { createDpdpConsentId } from "./dpdp/consent";
 
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 
@@ -76,7 +77,8 @@ export async function renewSandboxQuote(id: string, rate: number): Promise<Quote
   const rules = screenExport(previous.description, previous.landedUsd ?? previous.usd, rate);
   if (rules.route !== "pa-cb") return null;
   const fresh: Quote = {
-    ...previous, quote_id: randomUUID(), rate, inr: convertedAmount(previous.usd, rate),
+    ...previous, dpdp_consent_id: previous.dpdp_consent_id ?? createDpdpConsentId(),
+    quote_id: randomUUID(), rate, inr: convertedAmount(previous.usd, rate),
     expiresAt: Date.now() + QUOTE_TTL_MS, paidAt: null,
   };
   const db = await pilotDatabase();

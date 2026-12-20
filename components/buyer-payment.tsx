@@ -4,6 +4,8 @@ import { useState } from "react";
 import { CircleAlert, FlaskConical } from "lucide-react";
 import type { BuyerQuote } from "@/lib/nikaas";
 import { HostedCheckout, useCheckoutPayment } from "./checkout-details";
+import { DpdpAuditDrawer } from "./dpdp/audit-drawer";
+import { DpdpConsentFooter } from "./dpdp/consent-footer";
 
 function LinkPayment({ token, initialQuote, initialNow }: {
   token: string; initialQuote: BuyerQuote; initialNow: number;
@@ -35,5 +37,9 @@ export function BuyerPayment({ token, initialQuote, initialNow }: {
         <p className="buyer-description">Ask the exporter for a fresh payment link.</p>
       </section>
     </main>}
+    {initialQuote && <footer className="workspace-footer buyer-dpdp-footer">
+      <DpdpConsentFooter consentId={initialQuote.dpdp_consent_id} />
+      <DpdpAuditDrawer events={initialQuote.dpdp_audit_events ?? []} />
+    </footer>}
   </>;
 }
