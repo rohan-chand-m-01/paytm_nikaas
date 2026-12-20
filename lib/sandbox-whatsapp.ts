@@ -18,6 +18,10 @@ function settings() {
 }
 
 export function sandboxWhatsAppAvailable() { return Boolean(settings()); }
+export function sandboxCheckerRecipient() {
+  const config = settings();
+  return config ? `…${config.recipient.slice(-4)}` : undefined;
+}
 
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -30,7 +34,7 @@ export async function sendSandboxWhatsApp(caseId: string, stageToken: string) {
   let started = false;
   const current = await mutateSession(caseId, (session) => {
     if (!matchesSecret(stageToken, session.token) || !session.maker) return;
-    if (session.whatsappStatus === "pending") return;
+    if (session.checker || session.whatsappStatus === "pending") return;
     session.whatsappTokenDigest = digest(token);
     session.whatsappStatus = "pending";
     session.whatsappMessageId = null;
@@ -107,7 +111,8 @@ export async function receiveSandboxWhatsApp(request: Request) {
         session.whatsappStatus = outcome === "approve" ? "approved" : "rejected";
         session.whatsappMessageId = fields.OriginalRepliedMessageSid || session.whatsappMessageId;
         if (outcome === "approve" && session.maker) {
-          session.checker ??= { approvedAt: new Date().toISOString(), writeoffInr: session.details.writeoffInr };
+          session.checker ??= { approvedAt: new Date().toISOString(), writeoffInr: session.details.writeoffInr,
+            source: "whatsapp", recipient: `…${config.recipient.slice(-4)}` };
         }
       });
       if (updated && updated.whatsappTokenDigest === matches && updated.whatsappStatus === (outcome === "approve" ? "approved" : "rejected")) break;

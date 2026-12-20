@@ -1,94 +1,138 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { FileSearch, LocateFixed } from "lucide-react";
-import { BUYER, MERCHANT, SELF_DECLARATION, SHIPPING_BILL, usd } from "@/lib/nikaas";
+import { MERCHANT, SELF_DECLARATION, usd } from "@/lib/nikaas";
 import type { SettlementDetails } from "@/lib/settlement";
 import { Overlay } from "./overlay";
+import "./evidence-inspector.css";
 
-type Field = "gross" | "fee" | "purpose" | "bill";
+type EvidenceRow = { label: string; value: string; field?: string };
+type EvidenceDocument = { title: string; tab: string; subtitle: string; rows: EvidenceRow[] };
+type Location = { page: number; row?: number };
 
-const areas = {
-  invoice: { gross: [287, 259, 90, 20], bill: [111, 309, 117, 20] },
-  swift: { gross: [159, 165, 92, 19], fee: [159, 195, 83, 19], purpose: [159, 255, 81, 19], bill: [159, 285, 103, 19] },
-} as const;
-
-function Highlight({ area, show }: { area: readonly [number, number, number, number]; show: boolean }) {
-  return <rect x={area[0]} y={area[1]} width={area[2]} height={area[3]} rx="2" fill="#fff285" stroke="#f0bc27" opacity={show ? 1 : 0} />;
+// Generate the displayed field and the corresponding SVG text from the same source.
+function evidenceDocuments(details: SettlementDetails, split: boolean, shippingBill?: string): EvidenceDocument[] {
+  const declared = shippingBill === SELF_DECLARATION;
+  const referenceType = details.kind === "SAC" ? "SOFTEX" : "Shipping Bill";
+  const reference = shippingBill || details.shippingReference;
+  const mismatch = details.observedPurpose !== details.expectedPurpose;
+  const description = details.description.length > 48 ? details.description.slice(0, 47) + "…" : details.description;
+  return [
+    {
+      title: "Commercial invoice", tab: "Invoice", subtitle: description,
+      rows: [
+        ...details.allocations.map((allocation) => ({ label: allocation.invoice, value: usd(allocation.usd) })),
+        { label: split ? "Total across invoices" : "Invoice total", value: usd(details.amount), field: "Gross invoice amount" },
+        { label: "Export purpose", value: details.expectedPurpose, field: mismatch ? "Expected purpose code" : undefined },
+      ],
+    },
+    {
+      title: declared ? "Quarterly declaration" : referenceType,
+      tab: declared ? "Declaration" : referenceType,
+      subtitle: declared ? "Quarterly self-declaration selected" : reference ? "Export evidence" : "Reference required for review",
+      rows: [
+        { label: declared ? "Declaration" : "Reference number", value: reference || "Not supplied",
+          field: declared ? "Quarterly declaration" : `${referenceType} number` },
+        { label: "Destination", value: details.countryName },
+        { label: "Invoice value", value: usd(details.amount) },
+        { label: "Purpose code", value: details.expectedPurpose },
+      ],
+    },
+    {
+      title: "SWIFT MT103", tab: "MT103", subtitle: "Single customer credit transfer",
+      rows: [
+        { label: ":33B: Instructed amount", value: usd(details.amount) },
+        { label: ":71F: Sender charges", value: usd(details.feeUsd), field: "SWIFT fee deduction" },
+        { label: ":32A: Net receipt", value: usd(details.netUsd), field: "Net remittance" },
+        { label: ":70: Purpose code", value: details.observedPurpose, field: mismatch ? "Received purpose code" : "Purpose code" },
+      ],
+    },
+  ];
 }
 
-function Invoice({ details, bill, active, split }: { details: SettlementDetails; bill: string; active: Field | null; split: boolean }) {
-  return <svg role="img" aria-label="Sample commercial invoice showing the gross amount and shipping reference" viewBox="0 0 408 388" className="evidence-svg">
-    <rect width="408" height="388" fill="#fff" />
-    <rect x="25" y="26" width="29" height="29" rx="6" fill="#002970" />
-    <path d="M32 47V35h15M32 41h11" stroke="#00baf2" strokeWidth="2" fill="none" />
-    <text x="64" y="39" className="doc-title">Commercial invoice</text>
-    <text x="64" y="53" className="doc-muted">{split ? "INV-2041 / INV-2042" : "INV-2041"} · USD</text>
-    <path d="M25 74h358" className="doc-line" />
-    <text x="25" y="95" className="doc-label">EXPORTER</text><text x="229" y="95" className="doc-label">BILL TO</text>
-    <text x="25" y="114">{MERCHANT}</text><text x="229" y="114">{BUYER}</text>
-    <text x="25" y="132" className="doc-muted">Tiruppur, India</text><text x="229" y="132" className="doc-muted">United States</text>
-    <rect x="25" y="155" width="358" height="27" rx="3" fill="#eef4fb" />
-    <text x="34" y="172" className="doc-label">DESCRIPTION</text><text x="369" y="172" className="doc-label" textAnchor="end">AMOUNT</text>
-    <text x="34" y="203">{details.description.length > 30 ? details.description.slice(0, 30) + "…" : details.description}</text>
-    <text x="369" y="203" textAnchor="end">{usd(split ? 2500 : details.amount)}</text>
-    {split && <><text x="34" y="225" className="doc-muted">Second invoice allocation</text><text x="369" y="225" textAnchor="end">{usd(1700)}</text></>}
-    <path d="M25 246h358M25 298h358M25 345h358" className="doc-line" />
-    <Highlight area={areas.invoice.gross} show={active === "gross"} />
-    <Highlight area={areas.invoice.bill} show={active === "bill"} />
-    <text x="25" y="273" className="doc-bold">Gross invoice total</text><text x="369" y="273" textAnchor="end" className="doc-bold">{usd(details.amount)}</text>
-    <text x="25" y="323" className="doc-muted">Shipping reference</text><text x="116" y="323" className="doc-bold">{bill}</text>
-    <text x="25" y="365" className="doc-label">PAYTM NIKAAS · SANDBOX EVIDENCE</text>
-  </svg>;
+function DocumentValue({ value, y, active }: { value: string; y: number; active: boolean }) {
+  const text = useRef<SVGTextElement>(null);
+  const highlight = useRef<SVGRectElement>(null);
+  useLayoutEffect(() => {
+    if (!active || !text.current || !highlight.current) return;
+    // Bounds in SVG units track the rendered font, amount length and document scale.
+    const { x, y, width, height } = text.current.getBBox();
+    const box = highlight.current;
+    box.setAttribute("x", String(x - 5));
+    box.setAttribute("y", String(y - 3));
+    box.setAttribute("width", String(width + 10));
+    box.setAttribute("height", String(height + 6));
+  }, [active, value, y]);
+  return <>
+    {active && <rect ref={highlight} rx="2" fill="#fff285" stroke="#eab709" />}
+    <text ref={text} x="371" y={y} textAnchor="end" className="doc-bold">{value}</text>
+  </>;
 }
 
-function Swift({ details, bill, active }: { details: SettlementDetails; bill: string; active: Field | null }) {
-  return <svg role="img" aria-label="Sample SWIFT MT103 showing wire amount, charges, purpose code and shipping reference" viewBox="0 0 408 388" className="evidence-svg">
-    <rect width="408" height="388" fill="#fff" />
-    <rect x="25" y="26" width="29" height="29" rx="6" fill="#002970" />
-    <path d="M31 42h17m-5-5 5 5-5 5" stroke="#00baf2" strokeWidth="2" fill="none" />
-    <text x="64" y="39" className="doc-title">SWIFT MT103</text>
-    <text x="64" y="53" className="doc-muted">Single customer credit transfer</text>
-    <path d="M25 74h358" className="doc-line" />
-    <text x="25" y="96" className="doc-label">BANK REFERENCE</text><text x="163" y="96" className="doc-bold">NKA-103-2041</text>
-    <text x="25" y="119" className="doc-label">BENEFICIARY</text><text x="163" y="119">{MERCHANT}</text>
-    <path d="M25 137h358" className="doc-line" />
-    {(Object.keys(areas.swift) as Field[]).map((field) => <Highlight key={field} area={areas.swift[field]} show={active === field} />)}
-    <text x="25" y="178" className="doc-muted">:33B: Instructed amount</text><text x="163" y="178" className="doc-bold">{usd(details.amount)}</text>
-    <text x="25" y="208" className="doc-muted">:71F: Sender charges</text><text x="163" y="208" className="doc-bold">{details.feeUsd ? "−" : ""}{usd(details.feeUsd)}</text>
-    <text x="25" y="238" className="doc-muted">:32A: Net settlement</text><text x="163" y="238" className="doc-bold">{usd(details.netUsd)}</text>
-    <text x="25" y="268" className="doc-muted">:70: RBI purpose code</text><text x="163" y="268" className="doc-bold">{details.observedPurpose}</text>
-    <text x="25" y="298" className="doc-muted">:70: Remittance ref.</text><text x="163" y="298" className="doc-bold">{bill}</text>
-    <path d="M25 345h358" className="doc-line" />
-    <text x="25" y="365" className="doc-label">PAYTM NIKAAS · SANDBOX EVIDENCE</text>
-  </svg>;
+function SourcePage({ details, document, row }: {
+  details: SettlementDetails; document: EvidenceDocument; row?: number;
+}) {
+  return <div className="document-page">
+    <svg className="evidence-svg" role="img" aria-label={`Sample ${document.title} for ${details.buyer}`} viewBox="0 0 408 408">
+      <rect width="408" height="408" fill="white" />
+      <rect x="25" y="26" width="29" height="29" rx="6" fill="#002970" />
+      <path d="M32 47V35h15M32 41h11" stroke="#00baf2" strokeWidth="2" fill="none" />
+      <text x="64" y="39" className="doc-title">{document.title}</text>
+      <text x="64" y="55" className="doc-muted">{document.subtitle}</text>
+      <path d="M25 75h358" className="doc-line" />
+      <text x="25" y="97" className="doc-label">EXPORTER</text>
+      <text x="224" y="97" className="doc-label">BUYER</text>
+      <text x="25" y="115">{MERCHANT}</text><text x="224" y="115">{details.buyer}</text>
+      <text x="25" y="132" className="doc-muted">Tiruppur, India</text>
+      <text x="224" y="132" className="doc-muted">{details.countryName}</text>
+      <rect x="25" y="153" width="358" height="27" rx="3" fill="#eef4fb" />
+      <text x="35" y="170" className="doc-label">PARTICULARS</text>
+      <text x="371" y="170" textAnchor="end" className="doc-label">VALUE</text>
+      {document.rows.map((entry, index) => {
+        const y = 205 + index * 34;
+        return <g key={entry.label}>
+          <text x="35" y={y}>{entry.label}</text>
+          <DocumentValue value={entry.value} y={y} active={index === row} />
+          <path d={`M25 ${y + 13}h358`} className="doc-line" />
+        </g>;
+      })}
+      <text x="25" y="383" className="doc-label">PAYTM NIKAAS · SANDBOX EVIDENCE</text>
+    </svg>
+    <span className="scan-sweep" aria-hidden="true" />
+  </div>;
 }
 
 export function EvidenceInspector({ details, split, shippingBill, onClose }: {
   details: SettlementDetails; split: boolean; shippingBill?: string; onClose: () => void;
 }) {
-  const [active, setActive] = useState<Field | null>(null);
-  const bill = "SB-" + (shippingBill && shippingBill !== SELF_DECLARATION ? shippingBill : SHIPPING_BILL);
-  const fields: { id: Field; label: string; value: string }[] = [
-    { id: "gross", label: "Gross amount", value: usd(details.amount) },
-    { id: "fee", label: "SWIFT deduction", value: (details.feeUsd ? "−" : "") + usd(details.feeUsd) },
-    { id: "purpose", label: "Purpose Code", value: details.observedPurpose },
-    { id: "bill", label: "Shipping Bill reference", value: bill },
-  ];
+  const [selected, setSelected] = useState<Location>({ page: 0 });
+  const [hovered, setHovered] = useState<Location | null>(null);
+  const active = hovered ?? selected;
+  const docs = evidenceDocuments(details, split, shippingBill);
   return <Overlay title="PDF evidence" id="evidence-title" kind="evidence" icon={<FileSearch size={21} />}
-    subtitle="Hover or focus a field to locate it in the source documents." onClose={onClose}>
-    <div className="inspector-body">
-      <div className="evidence-fields">
-        {fields.map((field) => <button key={field.id} type="button" className={active === field.id ? "located" : ""}
-          aria-pressed={active === field.id} onPointerEnter={() => setActive(field.id)} onPointerLeave={() => setActive(null)}
-          onFocus={() => setActive(field.id)} onBlur={() => setActive(null)} onClick={() => setActive(field.id)}>
-          <span>{field.label}<LocateFixed size={13} /></span><strong>{field.value}</strong>
-        </button>)}
+    subtitle="Hover, focus or tap a field to highlight it in the sample document." onClose={onClose}>
+    <div className="evidence-review">
+      <div className="evidence-review-source">
+        <div role="group" aria-label="Source documents" className="evidence-review-switcher">
+          {docs.map((doc, page) => <button key={doc.tab} type="button" aria-label={doc.title}
+            aria-pressed={active.page === page} onClick={() => setSelected({ page })}>{doc.tab}</button>)}
+        </div>
+        <SourcePage document={docs[active.page]} row={active.row} details={details} />
       </div>
-      <div className="document-grid">
-        <figure><figcaption><span>Commercial invoice</span><small>{split ? "2 invoice allocations" : "Page 1"}</small></figcaption><div className="document-page"><Invoice details={details} bill={bill} active={active} split={split} /><span className="scan-sweep" /></div></figure>
-        <figure><figcaption><span>SWIFT MT103</span><small>Page 1</small></figcaption><div className="document-page"><Swift details={details} bill={bill} active={active} /><span className="scan-sweep" /></div></figure>
-      </div>
+      <section className="evidence-review-values" aria-label="Extracted fields">
+        <h3>Extracted fields</h3>
+        {docs.map((doc, page) => doc.rows.map(({ field, value }, row) => field && (
+          <button key={field} type="button" aria-pressed={active.page === page && active.row === row}
+            onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered({ page, row }); }}
+            onPointerLeave={() => setHovered(null)}
+            onFocus={() => { setHovered(null); setSelected({ page, row }); }}
+            onClick={() => setSelected({ page, row })}>
+            <span>{field}<small>{doc.title}</small></span>
+            <strong>{value}</strong><LocateFixed size={16} aria-hidden="true" />
+          </button>
+        )))}
+      </section>
     </div>
   </Overlay>;
 }

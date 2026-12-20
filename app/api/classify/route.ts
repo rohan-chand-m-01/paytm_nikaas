@@ -1,7 +1,8 @@
 import { classify } from "@/lib/classifier";
+import { countries, priceExport } from "@/lib/duty";
 import { getFxReference } from "@/lib/fx-reference";
 import { screenExport } from "@/lib/guardrails";
-import { parseUsd } from "@/lib/nikaas";
+import { parseUsd, type Country } from "@/lib/nikaas";
 import { makeQuote } from "@/lib/quote-store";
 import { saveSandboxQuote } from "@/lib/sandbox-state";
 
@@ -12,13 +13,25 @@ export async function POST(request: Request) {
   if (description.length < 4 || description.length > 240 || amount === null) {
     return Response.json({ error: "Provide an item description and a valid USD amount." }, { status: 400 });
   }
+  const country = data.country ?? "US";
+  const shippingReference = typeof data.shippingReference === "string" ? data.shippingReference.trim().toUpperCase() : "";
+  if (typeof country !== "string" || !Object.hasOwn(countries, country) || (shippingReference && !/^[A-Z0-9][A-Z0-9 /-]{0,31}$/.test(shippingReference))) {
+    return Response.json({ error: "Choose a buyer country and check the shipping reference." }, { status: 400 });
+  }
   const reference = await getFxReference();
   const rules = screenExport(description, amount, reference.rate);
   if (rules.route !== "pa-cb") {
     return Response.json({ error: "PA-CB payment unavailable for this export.", route: rules.route, reference }, { status: 422 });
   }
   const classification = await classify(description);
-  const quote = makeQuote(description, amount, classification, reference.rate);
+  const pricing = priceExport(classification, country as Country, amount);
+  const guard = screenExport(description, pricing.landedUsd ?? amount, reference.rate);
+  if (guard.route !== "pa-cb") {
+    return Response.json({ error: "The checkout total exceeds the ₹25 lakh sandbox cap. Use AD Cat-I Direct Wire.",
+      route: guard.route, classification, pricing, reference }, { status: 422 });
+  }
+  if (data.preview === true) return Response.json({ classification, pricing, reference });
+  const quote = makeQuote(description, amount, classification, reference.rate, undefined, { ...pricing, shippingReference });
   if (quote) await saveSandboxQuote(quote);
-  return Response.json({ classification, quote, reference });
+  return Response.json({ classification, pricing, quote, reference });
 }

@@ -48,7 +48,7 @@ export function ClarifyDrawer({ onClose }: { onClose: () => void }) {
   const [detail, setDetail] = useState(draft.description);
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
   return <Overlay kind="voice" id="clarify-title" title="Clarify via Voice AI" icon={<Mic size={22} />}
-    subtitle="Nikaas Sahayak · Classification assistance" onClose={onClose}>
+    subtitle="Browser voice assistance · Classification" onClose={onClose}>
     <form className="voice-body" onSubmit={(event) => { event.preventDefault(); updateDraft("description", detail.trim()); onClose(); }}>
       <div className="voice-readout"><Waveform active={false} /><p>What are you exporting? For goods, include the material and product type. For services, describe the work delivered.</p></div>
       <label className="field"><span>Clarified description</span><input value={detail} onChange={(event) => setDetail(event.target.value)} required minLength={4} maxLength={240} /></label>
@@ -64,21 +64,24 @@ export function VoiceDrawer({ details, access, sessionError, startStage, onClose
   const { maker, setMaker } = useNikaasStore();
   const [mode, setMode] = useState<Mode>(startStage ? "speaking" : "ready");
   const [language, setLanguage] = useState<Language>("Hinglish");
-  const [bill, setBill] = useState(SHIPPING_BILL);
+  const [bill, setBill] = useState(/^\d{7}$/.test(details.shippingReference) ? details.shippingReference : startStage ? SHIPPING_BILL : "");
   const [declare, setDeclare] = useState(false);
   const [locked, setLocked] = useState(0);
   const [message, setMessage] = useState("");
   const [callStatus, setCallStatus] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [transcriptAllowed, setTranscriptAllowed] = useState(false);
   const requestKey = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
   const pickedBill = declare ? SELF_DECLARATION : bill;
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if ((mode !== "ready" && mode !== "live") || !access?.liveAvailable || maker) return;
+    if (!access?.liveAvailable || (maker?.source !== "bolna" && !["ready", "live", "call-ended"].includes(mode))) return;
     const controller = new AbortController();
     let timer: number;
+    let polls = 0;
 
     async function checkStatus() {
       if (!access) return;
@@ -89,6 +92,12 @@ export function VoiceDrawer({ details, access, sessionError, startStage, onClose
         const data = await response.json();
         if (response.ok && !controller.signal.aborted) {
           setCallStatus(data.status);
+          if (typeof data.transcript === "string" && data.transcript) setTranscript(data.transcript);
+          setTranscriptAllowed(data.transcriptAllowed === true);
+          if (maker || mode === "call-ended") {
+            if (data.transcriptAllowed && !data.transcript && ++polls < 8) timer = window.setTimeout(checkStatus, 4500);
+            return;
+          }
           if (data.message) {
             setMessage(data.message);
             setCanRetry(data.canRetry === true);
@@ -107,7 +116,7 @@ export function VoiceDrawer({ details, access, sessionError, startStage, onClose
       if (!controller.signal.aborted && mode === "live") timer = window.setTimeout(checkStatus, 4500);
     }
 
-    if (mode === "ready") void checkStatus();
+    if (mode !== "live" || maker) void checkStatus();
     else timer = window.setTimeout(checkStatus, 4500);
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [mode, access, maker]);
@@ -216,10 +225,20 @@ export function VoiceDrawer({ details, access, sessionError, startStage, onClose
     <div className="voice-body">
       <div className="voice-readout"><Waveform active={!maker && (mode === "live" || mode === "speaking")} />
         <div><strong>{maker ? "Maker confirmation received" : mode === "live" ? "Live outbound call" : mode === "call-ended" ? "Call ended" : readback ? "Shipping Bill read-back" : "Confirm settlement details"}</strong>
-          <p>{maker ? "Open the WhatsApp preview for checker approval." : mode === "live" ? (callStatus && callProgress[callStatus]) || "Checking call status with Bolna."
+          <p>{maker ? "Open the MSME checker panel to request WhatsApp approval." : mode === "live" ? (callStatus && callProgress[callStatus]) || "Checking call status with Bolna."
             : readback ? "Check the reference and deductions before confirming." : "Choose a call language and confirm the evidence with Nikaas Sahayak."}</p></div>
         {readback && !maker && <span className="status-pill info"><AudioLines size={13} /> Stage</span>}
       </div>
+      {maker?.source === "bolna" && (maker.shipping_bill_no === SELF_DECLARATION
+        ? <p className="declare-readback">Quarterly declaration confirmed by Bolna</p>
+        : <div className="digit-row" aria-label="Verified Shipping Bill">{maker.shipping_bill_no.split("").map((digit, index) =>
+          <motion.span className="digit-locked" key={index} initial={{ scale: .8 }} animate={{ scale: 1 }}
+            transition={{ type: "spring", delay: index * .06 }}>{digit}</motion.span>)}</div>)}
+      {(mode === "live" || mode === "call-ended" || maker?.source === "bolna") && <section className="voice-transcript" aria-label="Bolna transcript">
+        <strong>Bolna transcript</strong>
+        {transcript ? <pre>{transcript}</pre> : <p>{mode === "live" || transcriptAllowed
+          ? "Bolna publishes the phone transcript after the call." : "The transcript is available in the browser that started the call when Bolna returns it."}</p>}
+      </section>}
       {maker ? <div className="voice-actions end"><button type="button" className="primary-button" onClick={onClose}><CircleCheck size={17} /> Back to settlement</button></div> : <>
         {!readback && mode !== "live" && <div className="voice-fields">
           <label className="field"><span>Call language</span><select value={language} onChange={(event) => setLanguage(event.target.value as Language)} disabled={mode === "starting"}>

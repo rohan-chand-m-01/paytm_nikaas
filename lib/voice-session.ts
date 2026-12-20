@@ -20,6 +20,8 @@ export type VoiceSession = {
   whatsappTokenDigest: string | null;
   whatsappStatus: "pending" | "approved" | "rejected" | null;
   whatsappMessageId: string | null;
+  settledAt?: string;
+  transcriptKey?: string;
 };
 
 const runtime = globalThis as typeof globalThis & { nikaasVoice?: { sessions: Map<string, VoiceSession>; callAllowedAt: number } };

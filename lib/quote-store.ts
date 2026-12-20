@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { screenExport } from "./guardrails";
-import { FX_RATE, QUOTE_TTL_MS, type BuyerQuote, type Classification, type Quote } from "./nikaas";
+import { FX_RATE, QUOTE_TTL_MS, convertedAmount, type BuyerQuote, type Classification, type Payment, type Pricing, type Quote } from "./nikaas";
 
 const runtime = globalThis as typeof globalThis & {
   nikaasQuotes?: Map<string, Quote>;
@@ -23,15 +23,16 @@ function ensureBuyerLink(quote: Quote) {
   buyerLinks.set(quote.buyer_token, quote.quote_id);
 }
 
-export function makeQuote(description: string, usd: number, classification: Classification, rate = FX_RATE, buyerToken?: string): Quote | null {
-  const rules = screenExport(description, usd, rate);
+export function makeQuote(description: string, usd: number, classification: Classification, rate = FX_RATE, buyerToken?: string,
+  context: Pricing & { shippingReference?: string } = {}): Quote | null {
+  const rules = screenExport(description, context.landedUsd ?? usd, rate);
   if (rules.route !== "pa-cb" || classification.confidence < 0.8) return null;
   const now = Date.now();
   for (const [id, quote] of quotes) {
     if (now - quote.expiresAt >= RETENTION_MS) removeQuote(id, quote);
   }
   const quote: Quote = {
-    quote_id: randomUUID(), description, usd, rate, inr: rules.inr,
+    ...context, quote_id: randomUUID(), description, usd, rate, inr: convertedAmount(usd, rate),
     expiresAt: now + QUOTE_TTL_MS, classification, paidAt: null, buyer_token: buyerToken,
   };
   quotes.set(quote.quote_id, quote);
@@ -64,25 +65,29 @@ export function findBuyerQuote(token: string) {
 
 export function buyerQuoteDetails(quote: Quote, token: string): BuyerQuote {
   const { description, usd, inr, rate, expiresAt, paidAt } = quote;
-  return { description, usd, inr, rate, expiresAt, paidAt, reference: token.slice(0, 8).toUpperCase() };
+  const { country, dutyRate, dutyUsd, landedUsd, paymentMethod, payerName } = quote;
+  return { description, usd, inr, rate, expiresAt, paidAt, country, dutyRate, dutyUsd, landedUsd,
+    paymentMethod, payerName, reference: token.slice(0, 8).toUpperCase() };
 }
 
 export function renewQuote(id: string, rate: number): Quote | null {
   const current = findCheckoutQuote(id);
   if (!current) return null;
   if (current.paidAt || Date.now() < current.expiresAt) return current;
-  const fresh = makeQuote(current.description, current.usd, current.classification, rate, current.buyer_token);
+  const { country, dutyRate, dutyUsd, landedUsd, shippingReference } = current;
+  const fresh = makeQuote(current.description, current.usd, current.classification, rate, current.buyer_token,
+    { country, dutyRate, dutyUsd, landedUsd, shippingReference });
   if (fresh) renewed.set(current.quote_id, fresh.quote_id);
   return fresh;
 }
 
-export function captureQuote(id: string) {
+export function captureQuote(id: string, payment: Payment = {}) {
   const quote = findQuote(id);
   if (!quote) return { status: 404, error: "This sandbox link is unavailable." };
   if (quote.paidAt) return { status: 200, quote };
   if (Date.now() >= quote.expiresAt) return { status: 409, error: "The FX lock expired. Refresh the quote before paying." };
-  const rules = screenExport(quote.description, quote.usd, quote.rate);
+  const rules = screenExport(quote.description, quote.landedUsd ?? quote.usd, quote.rate);
   if (rules.route !== "pa-cb") return { status: 422, error: "This export is ineligible for PA-CB checkout." };
-  quote.paidAt = Date.now();
+  Object.assign(quote, payment, { paidAt: Date.now() });
   return { status: 200, quote };
 }

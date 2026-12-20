@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { type Checker, type Maker, type Scenario } from "./nikaas";
 import { useNikaasStore } from "./use-nikaas-store";
 
-export type VoiceAccess = { caseId: string; token: string; liveAvailable: boolean; whatsappAvailable: boolean };
-type VoiceUpdate = { maker?: Maker; checker?: Checker; whatsappStatus?: "pending" | "approved" | "rejected" | null };
+export type VoiceAccess = { caseId: string; token: string; liveAvailable: boolean; whatsappAvailable: boolean; checkerRecipient?: string };
+type VoiceUpdate = { maker?: Maker; checker?: Checker; whatsappStatus?: "pending" | "approved" | "rejected" | null; settledAt?: string };
 
 export function useVoiceSession(caseId: string | null, scenario: Scenario | null) {
   const [access, setAccess] = useState<VoiceAccess | null>(null);
@@ -18,10 +18,11 @@ export function useVoiceSession(caseId: string | null, scenario: Scenario | null
     let token: string | null = null;
     let timer: number | undefined;
     function update(data: VoiceUpdate) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || useNikaasStore.getState().caseId !== caseId) return;
       if (data.maker) setMaker(data.maker);
       if (data.checker) useNikaasStore.getState().approve(data.checker);
       if (data.whatsappStatus !== undefined) useNikaasStore.getState().setWhatsAppStatus(data.whatsappStatus);
+      if (data.settledAt) useNikaasStore.getState().setSettledAt(data.settledAt);
     }
     async function sync() {
       try {
@@ -34,7 +35,8 @@ export function useVoiceSession(caseId: string | null, scenario: Scenario | null
           if (!response.ok) throw new Error(data.error);
           if (controller.signal.aborted) return;
           token = data.token;
-          setAccess({ caseId: caseId!, token: data.token, liveAvailable: data.liveAvailable, whatsappAvailable: data.whatsappAvailable });
+          setAccess({ caseId: caseId!, token: data.token, liveAvailable: data.liveAvailable, whatsappAvailable: data.whatsappAvailable,
+            checkerRecipient: data.checkerRecipient });
           update(data);
         } else {
           const response = await fetch(`/api/bolna/session?case_id=${encodeURIComponent(caseId!)}`, {

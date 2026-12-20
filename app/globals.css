@@ -295,6 +295,49 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .phone-actions button.secondary-button { color: var(--color-paytm-navy); background: #fff; border: 1px solid #d7e4f3; margin-top: 7px; }
 
 .buyer-mode { color: #b8efff; border-color: #517bb7; background: #173f82; }
+
+.role-bar { background: #fbfdff; border-bottom: 1px solid var(--line); }
+.role-bar .stepper { margin: 0 auto; max-width: 1080px; padding: 0; border: 0; border-radius: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.role-bar .stepper li { min-height: 56px; padding: 0; }
+.role-bar a { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; gap: 9px; padding: 8px; }
+.role-bar a:hover { color: var(--color-paytm-navy); background: #edf8ff; }
+.role-empty { margin-top: 44px; padding: clamp(18px, 4vw, 32px); }
+.role-empty h1 { font-size: 24px; font-weight: 850; color: var(--color-paytm-navy); }
+.role-error { margin-top: 20px; }
+.export-field-pair, .export-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.export-results { margin-top: 18px; }
+.export-results .code-pills { margin: 11px 0 9px; }
+.field small.optional-tag { display: inline; font-weight: 650; margin-left: 4px; }
+.export-form .stage-actions, .settlement-actions, .buyer-stage-actions { flex-wrap: wrap; }
+.hosted-checkout .buyer-description { margin-top: 4px; }
+.checkout-breakdown { margin: 15px 0 9px; border-block: 1px solid var(--line); padding: 6px 0; }
+.checkout-breakdown div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; }
+.checkout-breakdown dt { color: var(--muted); }
+.checkout-breakdown dd { color: var(--color-paytm-navy); font-weight: 840; text-align: right; }
+.checkout-breakdown div:last-child { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 9px; font-weight: 840; }
+.checkout-caption { font-size: 11px; margin-top: 4px; color: var(--muted); }
+.buyer-methods h2 { font-size: 14px; color: var(--color-paytm-navy); font-weight: 840; }
+.buyer-methods fieldset { display: grid; gap: 6px; margin: 10px 0 12px; }
+.buyer-methods fieldset label { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: white; font-size: 12px; font-weight: 720; }
+.buyer-methods input[type=radio] { accent-color: #006da4; }
+.buyer-checkout-tools { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 13px; color: var(--muted); font-size: 12px; }
+.settlement-tracker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 15px; }
+.settlement-tracker li { display: flex; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: #f8fbff; }
+.settlement-tracker li > svg { margin-top: 2px; flex: none; color: #345f89; }
+.settlement-tracker li.complete { background: #effcf6; border-color: #bcebd8; }
+.settlement-tracker li.complete > svg { color: #02824d; }
+.settlement-tracker strong { color: var(--color-paytm-navy); font-size: 12px; font-weight: 850; }
+.settlement-tracker p { color: var(--muted); font-size: 11px; margin: 3px 0; }
+.settlement-tracker button:disabled { opacity: .55; }
+.settlement-call-link { margin-top: 13px; }
+.voice-transcript { color: var(--ink); background: #f5f9fe; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: 12px; }
+.voice-transcript p { color: var(--muted); }
+.voice-transcript pre { margin-top: 5px; max-height: 150px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+@media (max-width: 620px) {
+  .role-bar a { flex-direction: column; gap: 4px; text-align: center; font-size: 11px; }
+  .export-results, .settlement-tracker { grid-template-columns: 1fr; }
+  .settlement-actions button, .buyer-stage-actions button { white-space: normal; }
+}
 .buyer-page { max-width: 500px; width: calc(100% - 28px); margin: clamp(30px, 9vh, 86px) auto 32px; }
 .buyer-card { padding: clamp(18px, 5vw, 32px); }
 .buyer-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

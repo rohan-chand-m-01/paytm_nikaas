@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { screenExport } from "./guardrails";
-import { QUOTE_TTL_MS, type Quote } from "./nikaas";
+import { convertedAmount, QUOTE_TTL_MS, type Quote, type Payment } from "./nikaas";
 import { pilotDatabase, pilotEnabled } from "./pilot/db";
 
 const RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -52,7 +52,7 @@ export async function findSandboxBuyerQuote(token: string): Promise<Quote | unde
   return row ? findSandboxCheckoutQuote(row.id) : undefined;
 }
 
-export async function captureSandboxQuote(id: string) {
+export async function captureSandboxQuote(id: string, payment: Payment = {}) {
   const db = await pilotDatabase();
   return db.transaction(async (tx) => {
     const [row] = await tx.rows<{ data: Quote }>("select data from nikaas.sandbox_quotes where id=$1 for update", [id]);
@@ -60,10 +60,10 @@ export async function captureSandboxQuote(id: string) {
     const quote = row.data;
     if (quote.paidAt) return { status: 200 as const, quote };
     if (Date.now() >= quote.expiresAt) return { status: 409 as const, error: "The FX lock expired. Refresh the quote before paying." };
-    if (screenExport(quote.description, quote.usd, quote.rate).route !== "pa-cb") {
+    if (screenExport(quote.description, quote.landedUsd ?? quote.usd, quote.rate).route !== "pa-cb") {
       return { status: 422 as const, error: "This export is ineligible for PA-CB checkout." };
     }
-    quote.paidAt = Date.now();
+    Object.assign(quote, payment, { paidAt: Date.now() });
     await tx.rows("update nikaas.sandbox_quotes set data=$2::text::jsonb where id=$1", [id, JSON.stringify(quote)]);
     return { status: 200 as const, quote };
   });
@@ -73,12 +73,11 @@ export async function renewSandboxQuote(id: string, rate: number): Promise<Quote
   const previous = await findSandboxCheckoutQuote(id);
   if (!previous) return null;
   if (previous.paidAt || Date.now() < previous.expiresAt) return previous;
-  const rules = screenExport(previous.description, previous.usd, rate);
+  const rules = screenExport(previous.description, previous.landedUsd ?? previous.usd, rate);
   if (rules.route !== "pa-cb") return null;
   const fresh: Quote = {
-    quote_id: randomUUID(), buyer_token: previous.buyer_token, description: previous.description,
-    usd: previous.usd, rate, inr: rules.inr, expiresAt: Date.now() + QUOTE_TTL_MS,
-    classification: previous.classification, paidAt: null,
+    ...previous, quote_id: randomUUID(), rate, inr: convertedAmount(previous.usd, rate),
+    expiresAt: Date.now() + QUOTE_TTL_MS, paidAt: null,
   };
   const db = await pilotDatabase();
   const result = await db.transaction(async (tx) => {
@@ -88,10 +87,13 @@ export async function renewSandboxQuote(id: string, rate: number): Promise<Quote
     if (!current) return null;
     if (current.replaced_by) return { replacement: current.replaced_by } as const;
     if (current.data.paidAt || Date.now() < current.data.expiresAt) return current.data;
-    await tx.rows("update nikaas.sandbox_quotes set replaced_by=$2 where id=$1", [id, fresh.quote_id]);
+    // Release the partial unique index within the row lock. The self-reference
+    // satisfies the immediate FK until its successor exists in this transaction.
+    await tx.rows("update nikaas.sandbox_quotes set replaced_by=id where id=$1", [id]);
     await tx.rows(`insert into nikaas.sandbox_quotes(id,buyer_token,expires_at,data)
       values($1,$2,$3,$4::text::jsonb)`,
     [fresh.quote_id, fresh.buyer_token, fresh.expiresAt, JSON.stringify(fresh)]);
+    await tx.rows("update nikaas.sandbox_quotes set replaced_by=$2 where id=$1", [id, fresh.quote_id]);
     return fresh;
   });
   if (result && "replacement" in result) return await findSandboxCheckoutQuote(result.replacement) ?? null;

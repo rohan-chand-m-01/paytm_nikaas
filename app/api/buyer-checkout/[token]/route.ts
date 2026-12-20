@@ -1,4 +1,5 @@
 import { getFxReference } from "@/lib/fx-reference";
+import { paymentDetails } from "@/lib/duty";
 import { buyerQuoteDetails, captureQuote, findBuyerQuote, renewQuote } from "@/lib/quote-store";
 import type { Quote } from "@/lib/nikaas";
 import { captureSandboxQuote, findSandboxBuyerQuote, renewSandboxQuote, sandboxPersistenceEnabled } from "@/lib/sandbox-state";
@@ -29,7 +30,9 @@ export async function POST(request: Request, { params }: Context) {
         quote: buyerQuoteDetails(current, token),
       }, { status: 409, headers });
     }
-    const capture = sandboxPersistenceEnabled() ? await captureSandboxQuote(current.quote_id) : captureQuote(current.quote_id);
+    const payment = paymentDetails(data);
+    if (!payment) return Response.json({ error: "Check the payer name and payment method." }, { status: 400, headers });
+    const capture = sandboxPersistenceEnabled() ? await captureSandboxQuote(current.quote_id, payment) : captureQuote(current.quote_id, payment);
     return capture.quote ? result(capture.quote, token) : Response.json(
       { error: capture.error, quote: buyerQuoteDetails(current, token) },
       { status: capture.status, headers },

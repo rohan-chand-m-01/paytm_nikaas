@@ -1,25 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, Copy, CreditCard, Link2, RotateCw } from "lucide-react";
-import { BUYER, MERCHANT, type Quote, usd } from "@/lib/nikaas";
+import { ArrowLeft, Check, Copy, ExternalLink } from "lucide-react";
+import type { Quote } from "@/lib/nikaas";
 import { useNikaasStore } from "@/lib/use-nikaas-store";
-import { CheckoutAmounts, FundFlow, type FundFlowStatus, QuoteLock, useQuoteTime } from "./checkout-details";
+import { HostedCheckout, useCheckoutPayment } from "./checkout-details";
 
-export function BuyerCheckout({ quote }: { quote: Quote }) {
-  const [busy, setBusy] = useState<"pay" | "refresh" | null>(null);
+export function BuyerCheckout({ quote, onProceed, onEdit, onQuoteUpdate }: {
+  quote: Quote; onProceed: () => void; onEdit: () => void; onQuoteUpdate: (quote: Quote) => void;
+}) {
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState("");
-  const [flow, setFlow] = useState<FundFlowStatus>("idle");
-  const { backToDraft, loadQuote } = useNikaasStore();
-  const quoteId = quote.quote_id;
-  const seconds = useQuoteTime(quote.expiresAt);
-  const buyerPath = quote.buyer_token ? `/pay/${encodeURIComponent(quote.buyer_token)}` : null;
+  const [copyError, setCopyError] = useState(false);
+  const { loadQuote, revision } = useNikaasStore();
+  const { quote_id: quoteId, buyer_token: buyerToken, paidAt } = quote;
+  const buyerPath = buyerToken ? "/pay/" + encodeURIComponent(buyerToken) : null;
+  const payment = useCheckoutPayment("/api/quote", quote, (current) => {
+    const state = useNikaasStore.getState();
+    if (state.revision === revision && state.quote?.quote_id === quoteId) {
+      onQuoteUpdate(current);
+      loadQuote(current);
+    }
+  });
 
   useEffect(() => {
-    if (busy) return;
+    if (payment.busy || paidAt) return;
     const controller = new AbortController();
-    const revision = useNikaasStore.getState().revision;
     let timer: number;
     let pending = false;
 
@@ -28,19 +33,19 @@ export function BuyerCheckout({ quote }: { quote: Quote }) {
       pending = true;
       window.clearTimeout(timer);
       try {
-        const response = await fetch(`/api/quote?quote_id=${encodeURIComponent(quoteId)}`, {
+        const response = await fetch("/api/quote?quote_id=" + encodeURIComponent(quoteId), {
           cache: "no-store", signal: controller.signal,
         });
         if (!response.ok) return;
         const { quote: current } = await response.json() as { quote: Quote };
         const state = useNikaasStore.getState();
-        if (controller.signal.aborted || state.revision !== revision || state.stage !== 2 || state.quote?.quote_id !== quoteId) return;
-        if (current.paidAt || current.quote_id !== quoteId || current.buyer_token !== state.quote.buyer_token) {
-          window.history.replaceState(null, "", `/?quote_id=${encodeURIComponent(current.quote_id)}`);
+        if (controller.signal.aborted || state.revision !== revision || state.quote?.quote_id !== quoteId || state.quote.paidAt) return;
+        if (current.paidAt || current.quote_id !== quoteId || current.buyer_token !== buyerToken) {
+          onQuoteUpdate(current);
           loadQuote(current);
         }
       } catch {
-        // A failed status check does not change the active quote.
+        // Keep the active quote on a transient network failure.
       } finally {
         pending = false;
         if (!controller.signal.aborted) timer = window.setTimeout(syncPayment, 1500);
@@ -54,79 +59,29 @@ export function BuyerCheckout({ quote }: { quote: Quote }) {
       window.clearTimeout(timer);
       window.removeEventListener("focus", syncPayment);
     };
-  }, [busy, loadQuote, quoteId]);
+  }, [payment.busy, loadQuote, quoteId, paidAt, buyerToken, revision, onQuoteUpdate]);
 
   async function copyLink() {
     if (!buyerPath) return;
     try {
       await navigator.clipboard.writeText(new URL(buyerPath, window.location.origin).href);
       setCopied(true);
+      setCopyError(false);
     } catch {
-      setError("Use the Buyer link to open the checkout and copy its address.");
+      setCopyError(true);
     }
   }
 
-  async function submit(action: "pay" | "refresh") {
-    if (busy) return;
-    const revision = useNikaasStore.getState().revision;
-    function isCurrent() {
-      const state = useNikaasStore.getState();
-      return state.revision === revision && state.stage === 2 && state.quote?.quote_id === quoteId;
-    }
-    setError("");
-    setBusy(action);
-    if (action === "pay") setFlow("moving");
-    try {
-      const [response] = await Promise.all([
-        fetch("/api/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, quote_id: quoteId }) }),
-        new Promise((resolve) => window.setTimeout(resolve, action === "pay" ? 1250 : 0)),
-      ]);
-      const data = await response.json();
-      if (!isCurrent()) return;
-      if (!response.ok) throw new Error(data.error);
-      if (action === "pay") {
-        setFlow("received");
-        await new Promise((resolve) => window.setTimeout(resolve, 320));
-      }
-      if (!isCurrent()) return;
-      window.history.replaceState(null, "", `/?quote_id=${encodeURIComponent(data.quote.quote_id)}`);
-      loadQuote(data.quote);
-    } catch (error) {
-      if (!isCurrent()) return;
-      setError(error instanceof Error ? error.message : "Checkout is unavailable. Try again.");
-      setFlow("idle");
-    } finally {
-      if (useNikaasStore.getState().revision === revision) setBusy(null);
-    }
-  }
-
-  return (
-    <div className="checkout">
-      <div className="form-grid">
-        <div className="checkout-main">
-          <div className="checkout-title"><span><strong>{BUYER}</strong><small>Paying {MERCHANT}</small></span><QuoteLock seconds={seconds} /></div>
-          <CheckoutAmounts amount={quote.usd} equivalent={quote.inr} rate={quote.rate} reference={(quote.buyer_token ?? quoteId).slice(0, 8).toUpperCase()} />
-          {buyerPath && <div className="buyer-link">
-            <a href={buyerPath} target="_blank" rel="noreferrer"><Link2 size={15} /> Buyer link</a>
-            <button type="button" className="text-button" onClick={copyLink}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy link"}</button>
-          </div>}
-        </div>
-        <aside className="eligibility classification-summary" aria-label="Classification result">
-          <div className="elig-heading"><span><Check size={17} /></span><h3>Export classification</h3></div>
-          <div className="classification-item">{quote.description}</div>
-          <div className="code-pills"><span>{quote.classification.kind} {quote.classification.code}</span><span>{quote.classification.purpose}</span></div>
-          <p>{Math.round(quote.classification.confidence * 100)}% confidence · {quote.classification.source === "live"
-            ? `Live AI${quote.classification.provider === "groq" ? " · Groq" : quote.classification.provider === "openai" ? " · OpenAI" : ""}` : "Demo catalog"}</p>
-          {quote.classification.tariff && <small>{quote.classification.tariff}</small>}
-        </aside>
-      </div>
-      <FundFlow status={flow} />
-      {error && <p className="error-text" role="alert">{error}</p>}
-      <div className="stage-actions">
-        <button type="button" className="text-button" disabled={!!busy} onClick={() => { backToDraft(); window.history.replaceState(null, "", window.location.pathname); }}><ArrowLeft size={16} /> Edit export</button>
-        {seconds ? <button type="button" className="primary-button" disabled={!!busy} onClick={() => submit("pay")}><CreditCard size={17} /> {busy === "pay" ? "Simulating payment…" : `Pay ${usd(quote.usd)}`}</button>
-          : <button type="button" className="primary-button" disabled={!!busy} onClick={() => submit("refresh")}><RotateCw size={16} /> {busy ? "Refreshing…" : "Refresh FX quote"}</button>}
-      </div>
-    </div>
-  );
+  return <HostedCheckout quote={quote} payment={payment} onProceed={onProceed}
+    tools={!paidAt && <>
+      <button type="button" className="text-button" disabled={!!payment.busy} onClick={onEdit}><ArrowLeft size={15} /> Edit export</button>
+      {buyerPath && <>
+        <a className="text-button" href={buyerPath} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Buyer link</a>
+        <button type="button" className="text-button" onClick={copyLink}>
+          {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy link"}
+        </button>
+        {copyError && <span role="alert">Open the buyer link and copy its address.</span>}
+      </>}
+    </>}
+  />;
 }

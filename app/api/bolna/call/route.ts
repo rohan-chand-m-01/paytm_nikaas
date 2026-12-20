@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
 import { BUYER, MERCHANT } from "@/lib/nikaas";
 import { findSession, liveAvailable, matchesSecret, mutateSession, reserveLiveCall, validCaseId } from "@/lib/voice-session";
 
@@ -27,28 +28,35 @@ async function readExecution(executionId: string) {
       cache: "no-store",
     });
     if (response.ok) {
-      const { status } = await response.json();
-      if (typeof status === "string") return status;
+      const { status, transcript } = await response.json();
+      if (typeof status === "string") return { status, transcript: typeof transcript === "string" ? transcript : null };
     }
   } catch {
     // The settlement session continues to wait for its authenticated webhook.
   }
-  return "waiting";
+  return { status: "waiting", transcript: null };
 }
 
-export async function GET(request: Request) {
+const transcriptCookie = (caseId: string) => `nikaas-readback-${caseId}`;
+
+export async function GET(request: NextRequest) {
   const caseId = new URL(request.url).searchParams.get("case_id");
-  const session = caseId ? await findSession(caseId) : undefined;
+  const session = validCaseId(caseId) ? await findSession(caseId) : undefined;
   if (!session || !matchesSecret(request.headers.get("x-stage-token"), session.token)) {
     return Response.json({ error: "This voice session is unavailable." }, { status: 404 });
   }
   const executionId = session.executionId;
-  const status = session.callStarting ? "starting" : executionId ? await readExecution(executionId) : "idle";
+  const execution = executionId && !session.callStarting ? await readExecution(executionId) : null;
+  const status = session.callStarting ? "starting" : execution?.status ?? "idle";
+  const canRead = matchesSecret(request.cookies.get(transcriptCookie(session.caseId))?.value ?? null, session.transcriptKey);
+  const transcript = canRead ? execution?.transcript?.slice(0, 6000) : null;
   return Response.json({
     execution_id: executionId,
     status,
     message: Object.hasOwn(terminalMessages, status) ? terminalMessages[status] : null,
     canRetry: Object.hasOwn(retryableMessages, status),
+    transcript: transcript ?? null,
+    transcriptAllowed: canRead,
   }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -67,7 +75,7 @@ export async function POST(request: Request) {
   const previousExecution = session.executionId;
   if (previousExecution) {
     if (payload.retry !== true) return Response.json({ execution_id: previousExecution, status: "existing" });
-    const status = await readExecution(previousExecution);
+    const { status } = await readExecution(previousExecution);
     if (!Object.hasOwn(retryableMessages, status) || session.callStarting || session.executionId !== previousExecution || session.maker) {
       return Response.json({ error: "The previous call has not ended with a retryable status." }, { status: 409 });
     }
@@ -76,6 +84,7 @@ export async function POST(request: Request) {
 
   const previousLiveKey = session.liveKey;
   const idempotencyKey = randomUUID();
+  const transcriptKey = randomUUID();
   let startError = "";
   const starting = await mutateSession(payload.case_id, (current) => {
     if (current.maker) { startError = "The maker has already confirmed this case."; return; }
@@ -115,9 +124,15 @@ export async function POST(request: Request) {
       await mutateSession(payload.case_id, (current) => {
         if (current.liveKey !== idempotencyKey) return;
         current.executionId = result.execution_id;
+        current.transcriptKey = transcriptKey;
         current.callStarting = false;
       });
-      return Response.json({ execution_id: result.execution_id, status: "queued" });
+      const reply = NextResponse.json({ execution_id: result.execution_id, status: "queued" });
+      reply.cookies.set(transcriptCookie(session.caseId), transcriptKey, {
+        httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production",
+        path: "/api/bolna/call", maxAge: 60 * 60 * 24,
+      });
+      return reply;
     }
     console.warn("[Bolna] Call start did not return an execution", { status: response.status });
   } catch {

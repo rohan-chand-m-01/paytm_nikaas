@@ -1,10 +1,13 @@
 import { getFxReference } from "@/lib/fx-reference";
+import { paymentDetails } from "@/lib/duty";
+import { validCaseId } from "@/lib/voice-session";
 import { captureQuote, findCheckoutQuote, renewQuote } from "@/lib/quote-store";
 import { captureSandboxQuote, findSandboxCheckoutQuote, renewSandboxQuote, sandboxPersistenceEnabled } from "@/lib/sandbox-state";
 
 export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get("quote_id");
   if (!id) return Response.json({ reference: await getFxReference() }, { headers: { "Cache-Control": "no-store" } });
+  if (!validCaseId(id)) return Response.json({ error: "This sandbox link is unavailable." }, { status: 404 });
   const quote = sandboxPersistenceEnabled() ? await findSandboxCheckoutQuote(id) : findCheckoutQuote(id);
   return quote
     ? Response.json({ quote }, { headers: { "Cache-Control": "no-store" } })
@@ -13,11 +16,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const data = await request.json().catch(() => null);
-  if (typeof data?.quote_id !== "string" || !["pay", "refresh"].includes(data?.action)) {
+  if (!validCaseId(data?.quote_id) || !["pay", "refresh"].includes(data?.action)) {
     return Response.json({ error: "A valid quote and checkout action are required." }, { status: 400 });
   }
   if (data.action === "pay") {
-    const result = sandboxPersistenceEnabled() ? await captureSandboxQuote(data.quote_id) : captureQuote(data.quote_id);
+    const payment = paymentDetails(data);
+    if (!payment) return Response.json({ error: "Check the payer name and payment method." }, { status: 400 });
+    const result = sandboxPersistenceEnabled() ? await captureSandboxQuote(data.quote_id, payment) : captureQuote(data.quote_id, payment);
     return Response.json(result.quote ? { quote: result.quote } : { error: result.error }, { status: result.status });
   }
   const previous = sandboxPersistenceEnabled() ? await findSandboxCheckoutQuote(data.quote_id) : findCheckoutQuote(data.quote_id);

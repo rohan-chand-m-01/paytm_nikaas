@@ -6,18 +6,26 @@ export const DEMO_DESCRIPTION = "Organic cotton T-shirts";
 export const DEMO_AMOUNT = 4200;
 export const SHIPPING_BILL = "8492014";
 export const SELF_DECLARATION = "SELF_DECL_10L";
-export const MERCHANT = "Tiruppur Textile Co.";
+export const MERCHANT = "Tiruppur Knits Pvt Ltd";
 export const BUYER = "Acme Corp US";
 
 export const scenarios = {
-  split: { title: "Split Invoices + $35 SWIFT Fee", detail: "Match one receipt to two export invoices", day: 34, feeUsd: 35 },
-  caution: { title: "Day 260 / 10 Days to RBI Caution List", detail: "Prioritize an open export entry", day: 260, feeUsd: 35 },
-  purpose: { title: "Wrong Purpose Code", detail: "Review the bank’s purpose code against the invoice", day: 48, feeUsd: 0 },
+  split: { title: "1 wire → 3 split invoices", detail: "$35 deducted in SWIFT fees", day: 34, feeUsd: 35 },
+  caution: { title: "Day 260 / 270", detail: "10 days to the sandbox RBI caution alert", day: 260, feeUsd: 35 },
+  purpose: { title: "Wrong purpose code", detail: "Buyer entered P1301 instead of P0102", day: 48, feeUsd: 0 },
 } as const;
 
 export type Scenario = keyof typeof scenarios;
 export type Stage = 1 | 2 | 3;
-export type Draft = { description: string; usd: string };
+export type Country = "US" | "GB" | "DE" | "AE";
+export type Draft = { description: string; usd: string; country: Country; shippingReference: string };
+export type Payment = { paymentMethod?: "card" | "apple" | "local"; payerName?: string };
+export type Pricing = {
+  country?: Country;
+  dutyRate?: number | null;
+  dutyUsd?: number | null;
+  landedUsd?: number | null;
+};
 export type Classification = {
   kind: "HS" | "SAC";
   code: string;
@@ -27,7 +35,8 @@ export type Classification = {
   source: "live" | "fallback";
   provider?: "openai" | "groq";
 };
-export type Quote = {
+export type Quote = Pricing & Payment & {
+  shippingReference?: string;
   quote_id: string;
   buyer_token?: string;
   description: string;
@@ -38,7 +47,7 @@ export type Quote = {
   classification: Classification;
   paidAt: number | null;
 };
-export type BuyerQuote = Pick<Quote, "description" | "usd" | "rate" | "inr" | "expiresAt" | "paidAt"> & {
+export type BuyerQuote = Pricing & Payment & Pick<Quote, "description" | "usd" | "rate" | "inr" | "expiresAt" | "paidAt"> & {
   reference: string;
 };
 export type Maker = {
@@ -46,9 +55,10 @@ export type Maker = {
   fee_writeoff_approved: boolean;
   verified_digits_readback: true;
   source: "stage" | "bolna";
+  executionId?: string | null;
   confirmedAt: string;
 };
-export type Checker = { approvedAt: string; writeoffInr: number };
+export type Checker = { approvedAt: string; writeoffInr: number; source?: "whatsapp" | "stage"; recipient?: string };
 
 const usdFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const inrFormat = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });

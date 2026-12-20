@@ -14,7 +14,6 @@ export function WhatsAppChecker({ details, access, onClose }: {
   const { maker, checker, approve, whatsappStatus } = useNikaasStore();
   const [pending, setPending] = useState(false);
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -23,7 +22,7 @@ export function WhatsAppChecker({ details, access, onClose }: {
     ? `Approve ₹${details.writeoffInr.toLocaleString("en-IN")} Fee Write-off` : "Approve closure";
 
   async function confirm() {
-    if (!maker || !access || pending || checker) return;
+    if (!maker || !access || pending || checker || whatsappStatus === "pending") return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -54,7 +53,8 @@ export function WhatsAppChecker({ details, access, onClose }: {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      setSent(true);
+      if (useNikaasStore.getState().caseId === access.caseId && !useNikaasStore.getState().checker
+        && useNikaasStore.getState().whatsappStatus !== "rejected") useNikaasStore.getState().setWhatsAppStatus("pending");
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not send the WhatsApp review.");
     } finally {
@@ -63,11 +63,11 @@ export function WhatsAppChecker({ details, access, onClose }: {
   }
 
   return <Overlay kind="checker" id="checker-title" title="WhatsApp approval" icon={<MessageCircle size={21} />}
-    subtitle="MSME checker preview · Sandbox" onClose={onClose}>
+    subtitle="MSME Authorized Checker Approval" onClose={onClose}>
     <div className="checker-body">
       <div className="phone-preview">
         <div className="phone-top"><div className="phone-earpiece" /><span className="phone-brand-icon"><MessageCircle size={20} /></span>
-          <span><strong>Paytm Nikaas</strong><small>Merchant approval</small></span><ShieldCheck size={17} className="phone-shield" />
+          <span><strong>Paytm Nikaas</strong><small>{access?.checkerRecipient ? `MSME checker ${access.checkerRecipient}` : "MSME checker · Sandbox preview"}</small></span><ShieldCheck size={17} className="phone-shield" />
         </div>
         <div className="phone-conversation">
           <div className="phone-message">
@@ -81,17 +81,17 @@ export function WhatsAppChecker({ details, access, onClose }: {
             </dl>
             <span className="phone-verified"><Check size={13} /> Maker read-back confirmed</span>
           </div>
-          {checker && <div className="phone-reply"><Check size={14} /> Approved from WhatsApp</div>}
+          {checker && <div className="phone-reply"><Check size={14} /> {checker.source === "whatsapp" ? "Approved from WhatsApp" : checker.source === "stage" ? "Stage approval recorded" : "Checker approval recorded"}</div>}
           {!checker && whatsappStatus === "rejected" && <div className="phone-reply rejected"><XCircle size={14} /> Rejected · returned for rework</div>}
-          {!checker && whatsappStatus === "pending" && <div className="phone-reply waiting"><Clock3 size={14} /> Waiting for WhatsApp response</div>}
+          {!checker && whatsappStatus === "pending" && <div className="phone-reply waiting" role="status"><Clock3 size={14} /> Waiting for the MSME checker’s WhatsApp response</div>}
         </div>
         <div className="phone-actions">
-          {checker ? <button type="button" onClick={onClose}><CircleCheck size={18} /> Return to Closure Pack</button>
+          {checker ? <button type="button" onClick={onClose}><CircleCheck size={18} /> Return to settlement</button>
             : <>
               {access?.whatsappAvailable && <button type="button" disabled={!access || sending || !maker || whatsappStatus === "pending"} onClick={sendReview}>
-                <Send size={16} /> {sending ? "Sending WhatsApp…" : sent || whatsappStatus === "pending" ? "WhatsApp review sent" : whatsappStatus === "rejected" ? "Send review again" : "Send WhatsApp review"}
+                <Send size={16} /> {sending ? "Sending WhatsApp…" : whatsappStatus === "pending" ? "WhatsApp review sent" : whatsappStatus === "rejected" ? "Send review again" : "Send WhatsApp review"}
               </button>}
-              <button type="button" className="secondary-button" disabled={!access || pending || !maker} onClick={confirm}>
+              <button type="button" className="secondary-button" disabled={!access || pending || !maker || sending || whatsappStatus === "pending"} onClick={confirm}>
                 <Check size={17} /> {pending ? "Recording stage approval…" : `Stage preview · ${buttonLabel}`}
               </button>
             </>}
