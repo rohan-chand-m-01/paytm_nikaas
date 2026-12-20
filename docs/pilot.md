@@ -39,7 +39,7 @@ Set `NIKAAS_OCR_ENDPOINT` to the HTTPS origin of an approved Azure Document Inte
 
 Set `TWILIO_ACCOUNT_SID` (AC…), `TWILIO_AUTH_TOKEN` (sensitive), `TWILIO_WHATSAPP_FROM` (whatsapp:+ plus the E.164 digits), and `TWILIO_CONTENT_SID` (HX…) on the server. Set the sender's incoming message webhook to POST to `https://paytm-nikaas-pilot.vercel.app/api/pilot/whatsapp/webhook`. The public origin must match `NIKAAS_PILOT_ORIGIN` for signature validation.
 
-In Twilio Content Template Builder, create a `twilio/quick-reply` utility template and submit it for WhatsApp approval. Use “Review Paytm Nikaas case {{1}} and bank fee {{2}}. Tap Approve only after reviewing the evidence.” Set the button title to **Approve** and its hidden ID to exactly `{{3}}`. The server fills it with a single-use review token. Provision the checker with `NIKAAS_OPTED_IN_CHECKER_PHONE` set to their consented E.164 number for that command.
+In Twilio Content Template Builder, create a `twilio/quick-reply` utility template and submit it for WhatsApp approval. Use “Review Paytm Nikaas case {{1}} and bank fee {{2}}. Tap Approve to confirm or Reject to return the case for rework.” Add **Approve** with ID `{{3}}` and **Reject** with ID `{{4}}`. The server fills both IDs with action-specific values for the same review. Provision the checker with `NIKAAS_OPTED_IN_CHECKER_PHONE` set to their consented E.164 number for that command.
 
 An exporter can request a WhatsApp review after submitting the case. Nikaas validates the signed callback, sending number, checker phone, case review and reply token. A reply can be recorded once for the review within 24 hours. The checker can also sign in to review the complete file and approve directly.
 

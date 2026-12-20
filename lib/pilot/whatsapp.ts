@@ -67,6 +67,7 @@ export async function requestWhatsAppReview(member: Member, id: string, checkerI
           "1": id.slice(0, 8).toUpperCase(),
           "2": `USD ${reserved.fee}`,
           "3": `nikaas:${token}`,
+          "4": `nikaas:reject:${token}`,
         }),
       }),
     });
@@ -89,7 +90,7 @@ export async function requestWhatsAppReview(member: Member, id: string, checkerI
   });
 }
 
-type Reply = { id: string; from: string; original?: string; token: string };
+type Reply = { id: string; from: string; original?: string; token: string; outcome: "approve" | "rework" };
 
 async function acceptReply(message: Reply) {
   const digest = sha256(message.token);
@@ -114,13 +115,18 @@ async function acceptReply(message: Reply) {
       update nikaas.whatsapp_requests set accepted_message=$2 where digest=$1 and accepted_message is null returning digest
     `, [digest, message.id]);
     if (!updated) return;
+    const approved = message.outcome === "approve";
+    const state = approved ? "approved" : "rework";
+    const event = approved ? "checker_approved" : "checker_requested_rework";
     const decision = JSON.stringify({
-      outcome: "approve", note: "Approved via WhatsApp quick reply.", member: request.checker_id,
+      outcome: message.outcome,
+      note: approved ? "Approved via WhatsApp quick reply." : "Rejected via WhatsApp quick reply. Returned for rework.",
+      member: request.checker_id,
       at: new Date().toISOString(), channel: "whatsapp", provider: "twilio", messageId: message.id,
     });
-    await tx.rows("update nikaas.cases set state='approved',decision=$2::text::jsonb where id=$1", [request.case_id, decision]);
-    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'checker_approved',$3::text::jsonb)",
-      [request.case_id, request.checker_id, decision]);
+    await tx.rows("update nikaas.cases set state=$2,decision=$3::text::jsonb where id=$1", [request.case_id, state, decision]);
+    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,$3,$4::text::jsonb)",
+      [request.case_id, request.checker_id, event, decision]);
   }).catch((error: unknown) => {
     const duplicate = error as { code?: string; constraint?: string; constraint_name?: string };
     if (duplicate.code !== "23505" || (duplicate.constraint ?? duplicate.constraint_name) !== "whatsapp_requests_accepted_message_key") throw error;
@@ -145,10 +151,13 @@ export async function receiveWhatsAppWebhook(request: Request) {
     return new Response(null, { status: 401 });
   }
 
-  const token = /^nikaas:([a-f0-9]{64})$/.exec(fields.ButtonPayload)?.[1];
+  const action = /^nikaas:(reject:)?([a-f0-9]{64})$/.exec(fields.ButtonPayload);
   const from = /^whatsapp:\+([1-9]\d{6,14})$/.exec(fields.From)?.[1];
-  if (token && from && /^(SM|MM)[a-f0-9]{32}$/i.test(fields.MessageSid)) {
-    await acceptReply({ token, from, id: fields.MessageSid, original: fields.OriginalRepliedMessageSid });
+  if (action && from && /^(SM|MM)[a-f0-9]{32}$/i.test(fields.MessageSid)) {
+    await acceptReply({
+      token: action[2], outcome: action[1] ? "rework" : "approve",
+      from, id: fields.MessageSid, original: fields.OriginalRepliedMessageSid,
+    });
   }
   return new Response(null, { status: 204 });
 }
