@@ -1,6 +1,6 @@
 import { currentMember, sameOrigin } from "@/lib/pilot/auth";
 import { attachDocument, checkUpload, documentKind, documentSource, PilotError } from "@/lib/pilot/cases";
-import { maxPdfBytes, readPdf } from "@/lib/pilot/evidence";
+import { maxPdfBytes, pdfSizeHint, readPdf } from "@/lib/pilot/evidence";
 import { readWithOcr } from "@/lib/pilot/ocr";
 
 type Context = { params: Promise<{ id: string }> };
@@ -14,12 +14,12 @@ export async function POST(request: Request, { params }: Context) {
     await checkUpload(member, id);
     const length = Number(request.headers.get("content-length"));
     if (!Number.isSafeInteger(length) || length < 1) throw new PilotError("A sized multipart upload is required.", 411);
-    if (length > maxPdfBytes + 16_384) throw new PilotError("Choose a PDF no larger than 8 MB.", 413);
+    if (length > maxPdfBytes + 16_384) throw new PilotError(pdfSizeHint, 413);
     const form = await request.formData().catch(() => null);
     const file = form?.get("file");
     const kind = documentKind.safeParse(form?.get("kind"));
     if (!(file instanceof File) || !kind.success || file.size > maxPdfBytes) {
-      throw new PilotError("Select an evidence type and a PDF no larger than 8 MB.");
+      throw new PilotError(`Select an evidence type. ${pdfSizeHint}`);
     }
     const name = file.name.replace(/[\x00-\x1F\x7F/\\]/g, "_").slice(0, 190) || "evidence.pdf";
     const bytes = new Uint8Array(await file.arrayBuffer());

@@ -4,6 +4,7 @@ import { currentMember } from "@/lib/pilot/auth";
 import { caseDetails, PilotError } from "@/lib/pilot/cases";
 import { listWhatsAppCheckers } from "@/lib/pilot/whatsapp";
 import { ocrEnabled } from "@/lib/pilot/ocr";
+import { maxPdfMiB } from "@/lib/pilot/evidence";
 import { pilotVoiceAvailable } from "@/lib/pilot/bolna";
 import { inr, usd } from "@/lib/nikaas";
 import { EvidenceUpload, PilotForm } from "@/components/pilot-forms";
@@ -57,7 +58,7 @@ export default async function PilotCasePage({ params }: { params: Promise<{ id: 
           <p className="pilot-page-text">{page.text || "No selectable text. Review the source PDF before recording values."}</p>
         </details>)}
       </details>)}
-      {editable && <EvidenceUpload caseId={id} allowOcr={ocrEnabled()} />}
+      {editable && <EvidenceUpload caseId={id} allowOcr={ocrEnabled()} maxFileMiB={maxPdfMiB} />}
       {!documents.length && !editable && <p>No source evidence attached.</p>}
     </section>
     {(editable && remittances.length > 0) && <section className="workspace pilot-panel">

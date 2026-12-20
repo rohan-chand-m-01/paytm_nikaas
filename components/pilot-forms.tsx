@@ -24,7 +24,7 @@ export function PilotForm({ action, label, children }: {
   </form>;
 }
 
-export function EvidenceUpload({ caseId, allowOcr }: { caseId: string; allowOcr: boolean }) {
+export function EvidenceUpload({ caseId, allowOcr, maxFileMiB }: { caseId: string; allowOcr: boolean; maxFileMiB: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
@@ -32,11 +32,17 @@ export function EvidenceUpload({ caseId, allowOcr }: { caseId: string; allowOcr:
     event.preventDefault();
     if (busy) return;
     const form = event.currentTarget;
+    const body = new FormData(form);
+    const file = body.get("file");
+    if (file instanceof File && file.size > maxFileMiB * 1024 * 1024) {
+      setError(`Choose a PDF no larger than ${maxFileMiB} MB.`);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const response = await fetch(`/api/pilot/cases/${caseId}/evidence`, {
-        method: "POST", body: new FormData(form),
+        method: "POST", body,
       });
       if (!response.ok) {
         const failure = await response.json().catch(() => null);
@@ -56,7 +62,7 @@ export function EvidenceUpload({ caseId, allowOcr }: { caseId: string; allowOcr:
         <option value="invoice">Commercial invoice</option><option value="remittance">MT103 or remittance advice</option>
         <option value="shipping">Shipping bill</option><option value="other">Other evidence</option>
       </select></label>
-      <label>Source PDF<input name="file" type="file" accept="application/pdf,.pdf" required /></label>
+      <label>Source PDF (up to {maxFileMiB} MB)<input name="file" type="file" accept="application/pdf,.pdf" required /></label>
       {allowOcr && <label className="pilot-wide pilot-check"><input type="checkbox" name="ocr" /> I authorise Azure Document Intelligence to process this PDF if it contains scanned pages.</label>}
     </div>
     {error && <p className="error-text" role="alert">{error}</p>}
