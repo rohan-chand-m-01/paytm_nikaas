@@ -22,7 +22,11 @@ export function pilotEnabled() {
 async function connect(): Promise<Database> {
   const url = process.env.NIKAAS_PILOT_DATABASE_URL;
   if (url) {
-    const pool = postgres(url, { ssl: "verify-full", prepare: false, max: 4, idle_timeout: 20, connect_timeout: 8 });
+    const ca = process.env.NIKAAS_PILOT_DATABASE_CA;
+    const pool = postgres(url, {
+      ssl: ca ? { ca, rejectUnauthorized: true } : "verify-full",
+      prepare: false, max: 4, idle_timeout: 20, connect_timeout: 8,
+    });
     if (process.env.NIKAAS_PILOT_AUTO_MIGRATE === "1") {
       try {
         await pool.begin(async (tx) => {
