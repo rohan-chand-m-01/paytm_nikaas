@@ -1,9 +1,9 @@
 <div align="center">
-  <a href="https://ibb.co/Z1xssHMP">
-    <img src="https://i.ibb.co/M57TT8C4/Paytm-Nikaas-Logo-1.png" alt="Paytm Nikaas logo" width="520" />
+  <a href="public/paytm-nikaas-logo.png">
+    <img src="public/paytm-nikaas-logo.png" alt="Paytm Nikaas logo" width="520" />
   </a>
 
-  <h1>Nikaas</h1>
+  <h1>Paytm Nikaas</h1>
 
   <p><strong>Payment Infrastructure for SMB's</strong></p>
 
