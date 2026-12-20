@@ -1,15 +1,16 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { getSignatureAlgorithm, validateRequest } from "twilio/lib/webhooks/webhooks";
 import type { Member } from "./auth";
 import { PilotError, requireVoiceReady, sha256, type Cases } from "./cases";
 import { pilotDatabase, pilotEnabled } from "./db";
 
 function settings() {
-  const { WHATSAPP_GRAPH_VERSION: version, WHATSAPP_ACCESS_TOKEN: access, WHATSAPP_PHONE_NUMBER_ID: phone,
-    WHATSAPP_REVIEW_TEMPLATE: template, WHATSAPP_TEMPLATE_LANGUAGE: language, WHATSAPP_APP_SECRET: secret,
-    WHATSAPP_VERIFY_TOKEN: verify } = process.env;
-  if (!pilotEnabled() || !version || !/^v\d+\.\d+$/.test(version) || !access || !phone || !/^\d+$/.test(phone)
-    || !template || !language || !secret || !verify) return null;
-  return { version, access, phone, template, language, secret, verify };
+  const { TWILIO_ACCOUNT_SID: account, TWILIO_AUTH_TOKEN: auth, TWILIO_WHATSAPP_FROM: from,
+    TWILIO_CONTENT_SID: template, NIKAAS_PILOT_ORIGIN: origin } = process.env;
+  if (!pilotEnabled() || !account || !/^AC[0-9a-f]{32}$/i.test(account) || !auth
+    || !from || !/^whatsapp:\+[1-9]\d{6,14}$/.test(from)
+    || !template || !/^HX[0-9a-f]{32}$/i.test(template) || !origin) return null;
+  return { account, auth, from, template, webhook: new URL("/api/pilot/whatsapp/webhook", origin).href };
 }
 
 export function whatsappConfigured() { return Boolean(settings()); }
@@ -54,15 +55,19 @@ export async function requestWhatsAppReview(member: Member, id: string, checkerI
 
   let provider: Response;
   try {
-    provider = await fetch(`https://graph.facebook.com/${config.version}/${config.phone}/messages`, {
+    const credentials = Buffer.from(`${config.account}:${config.auth}`).toString("base64");
+    provider = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${config.account}/Messages.json`, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
-      headers: { Authorization: `Bearer ${config.access}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messaging_product: "whatsapp", to: reserved.checker.whatsapp_phone, type: "template",
-        template: { name: config.template, language: { code: config.language }, components: [
-          { type: "body", parameters: [{ type: "text", text: id.slice(0, 8).toUpperCase() }, { type: "text", text: `USD ${reserved.fee}` }] },
-          { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: `nikaas:${token}` }] },
-        ] },
+      headers: { Authorization: `Basic ${credentials}` },
+      body: new URLSearchParams({
+        From: config.from,
+        To: `whatsapp:+${reserved.checker.whatsapp_phone}`,
+        ContentSid: config.template,
+        ContentVariables: JSON.stringify({
+          "1": id.slice(0, 8).toUpperCase(),
+          "2": `USD ${reserved.fee}`,
+          "3": `nikaas:${token}`,
+        }),
       }),
     });
   } catch {
@@ -75,7 +80,7 @@ export async function requestWhatsAppReview(member: Member, id: string, checkerI
     throw new PilotError("WhatsApp could not confirm delivery. The checker can sign in to approve.", 502);
   }
   const result = await provider.json().catch(() => null);
-  const messageId = result?.messages?.[0]?.id;
+  const messageId = result?.sid;
   if (typeof messageId !== "string" || !messageId) throw new PilotError("WhatsApp did not return a message ID.", 502);
   await db.transaction(async (tx) => {
     await tx.rows("update nikaas.whatsapp_requests set provider_message=$2 where digest=$1", [digest, messageId]);
@@ -84,26 +89,10 @@ export async function requestWhatsAppReview(member: Member, id: string, checkerI
   });
 }
 
-export function verifyWhatsAppSubscription(request: Request) {
-  const config = settings();
-  const query = new URL(request.url).searchParams;
-  if (!config || query.get("hub.mode") !== "subscribe" || !safeEqual(query.get("hub.verify_token") ?? "", config.verify)) {
-    return new Response(null, { status: 403 });
-  }
-  return new Response(query.get("hub.challenge") ?? "", { headers: { "Content-Type": "text/plain" } });
-}
-
-function safeEqual(a: string, b: string) {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
-
-type Reply = { id?: string; type?: string; from?: string; context?: { id?: string }; button?: { payload?: string } };
+type Reply = { id: string; from: string; original?: string; token: string };
 
 async function acceptReply(message: Reply) {
-  const token = typeof message.button?.payload === "string" ? /^nikaas:([a-f0-9]{64})$/.exec(message.button.payload)?.[1] : null;
-  if (message.type !== "button" || !token || typeof message.from !== "string" || typeof message.id !== "string" || message.id.length > 512) return;
+  const digest = sha256(message.token);
   const db = await pilotDatabase();
   await db.transaction(async (tx) => {
     const [request] = await tx.rows<{ case_id: string; checker_id: string; tenant: string; review_event: string; provider_message: string | null; accepted_message: string | null }>(`
@@ -111,8 +100,8 @@ async function acceptReply(message: Reply) {
       from nikaas.whatsapp_requests w
       join nikaas.members m on m.id=w.checker_id and m.role='checker' and m.active
       where w.digest=$1 and w.expires_at>now() and m.whatsapp_phone=$2
-    `, [sha256(token), message.from]);
-    if (!request || request.accepted_message || (request.provider_message && message.context?.id !== request.provider_message)) return;
+    `, [digest, message.from]);
+    if (!request || request.accepted_message || (message.original && message.original !== request.provider_message)) return;
     const [entry] = await tx.rows<{ state: string }>(
       "select state from nikaas.cases where id=$1 and tenant=$2 for update", [request.case_id, request.tenant],
     );
@@ -123,11 +112,11 @@ async function acceptReply(message: Reply) {
     if (revision?.id !== request.review_event) return;
     const [updated] = await tx.rows<{ digest: string }>(`
       update nikaas.whatsapp_requests set accepted_message=$2 where digest=$1 and accepted_message is null returning digest
-    `, [sha256(token), message.id]);
+    `, [digest, message.id]);
     if (!updated) return;
     const decision = JSON.stringify({
       outcome: "approve", note: "Approved via WhatsApp quick reply.", member: request.checker_id,
-      at: new Date().toISOString(), channel: "whatsapp", messageId: message.id,
+      at: new Date().toISOString(), channel: "whatsapp", provider: "twilio", messageId: message.id,
     });
     await tx.rows("update nikaas.cases set state='approved',decision=$2::text::jsonb where id=$1", [request.case_id, decision]);
     await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'checker_approved',$3::text::jsonb)",
@@ -143,19 +132,23 @@ export async function receiveWhatsAppWebhook(request: Request) {
   if (!config) return new Response(null, { status: 503 });
   const payload = new Uint8Array(await request.arrayBuffer());
   if (payload.length > 256_000) return new Response(null, { status: 413 });
-  const header = request.headers.get("x-hub-signature-256") ?? "";
-  const expected = "sha256=" + createHmac("sha256", config.secret).update(payload).digest("hex");
-  if (!safeEqual(header, expected)) return new Response(null, { status: 401 });
-  let body;
-  try { body = JSON.parse(new TextDecoder().decode(payload)); }
-  catch { return new Response(null, { status: 400 }); }
-  if (body?.object !== "whatsapp_business_account") return new Response(null, { status: 200 });
-  for (const entry of Array.isArray(body.entry) ? body.entry : []) {
-    for (const change of Array.isArray(entry?.changes) ? entry.changes : []) {
-      const value = change?.value;
-      if (change?.field !== "messages" || value?.metadata?.phone_number_id !== config.phone || !Array.isArray(value.messages)) continue;
-      for (const message of value.messages) if (message && typeof message === "object") await acceptReply(message);
-    }
+  if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/x-www-form-urlencoded") {
+    return new Response(null, { status: 415 });
   }
-  return new Response(null, { status: 200 });
+  const form = new URLSearchParams(new TextDecoder().decode(payload));
+  const fields = Object.fromEntries(form);
+  if (Object.keys(fields).length !== form.size) return new Response(null, { status: 400 });
+  const signature = request.headers.get("x-twilio-signature");
+  const algorithm = getSignatureAlgorithm(request.headers.get("x-twilio-webhooks-signature-settings"));
+  if (!signature || !validateRequest(config.auth, signature, config.webhook, fields, algorithm)
+    || fields.AccountSid !== config.account || fields.To !== config.from) {
+    return new Response(null, { status: 401 });
+  }
+
+  const token = /^nikaas:([a-f0-9]{64})$/.exec(fields.ButtonPayload)?.[1];
+  const from = /^whatsapp:\+([1-9]\d{6,14})$/.exec(fields.From)?.[1];
+  if (token && from && /^(SM|MM)[a-f0-9]{32}$/i.test(fields.MessageSid)) {
+    await acceptReply({ token, from, id: fields.MessageSid, original: fields.OriginalRepliedMessageSid });
+  }
+  return new Response(null, { status: 204 });
 }
