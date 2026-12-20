@@ -1,11 +1,11 @@
 <div align="center">
-  <a href="https://ibb.co/bgXKDr8r">
-    <img src="https://i.ibb.co/RpcDdCVC/Gemini-Generated-Image-e6403d4938c22808.png" alt="Nikaas project visual" width="280" />
+  <a href="https://ibb.co/Z1xssHMP">
+    <img src="https://i.ibb.co/M57TT8C4/Paytm-Nikaas-Logo-1.png" alt="Paytm Nikaas logo" width="520" />
   </a>
 
   <h1>Nikaas</h1>
 
-  <p><strong>Export collections, matched to the paperwork that closes them.</strong></p>
+  <p><strong>Payment Infrastructure for SMB's</strong></p>
 
   <p>
     <a href="https://nextjs.org/"><img alt="Next.js" src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" /></a>
