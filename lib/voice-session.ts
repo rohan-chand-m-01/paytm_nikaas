@@ -60,6 +60,7 @@ export function matchesSecret(actual: string | null, expected?: string) {
 }
 
 export function liveAvailable() {
+  if (process.env.NIKAAS_PILOT_ENABLED === "1" && process.env.NIKAAS_ALLOW_SANDBOX_LIVE_CALL !== "1") return false;
   return !!(process.env.BOLNA_API_KEY && process.env.BOLNA_AGENT_ID
     && /^\+91[6-9]\d{9}$/.test(process.env.BOLNA_TEST_PHONE ?? "") && process.env.BOLNA_WEBHOOK_SECRET);
 }

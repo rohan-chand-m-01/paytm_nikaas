@@ -27,6 +27,8 @@ Nikaas is a proposed export collections and reconciliation platform for Indian s
 
 The repository includes a functional Next.js sandbox and the reference architecture for a future pilot. The badges above describe the proposed pilot stack.
 
+The authenticated pilot workspace at `/pilot` supports Postgres case storage, PDF evidence, manual reconciliation, checker approval and recorded bank handoff. See the [pilot setup guide](docs/pilot.md).
+
 ## Run the sandbox
 
 Use Node.js 20.9 or newer.

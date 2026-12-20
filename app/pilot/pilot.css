@@ -1,0 +1,27 @@
+.pilot-shell{max-width:1040px;display:grid;gap:16px;padding-bottom:40px}
+.pilot-header,.pilot-list li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.pilot-header h1,.pilot-panel h1{font-size:clamp(24px,4vw,38px);font-weight:800;color:#002970;overflow-wrap:anywhere}
+.pilot-header p,.pilot-panel p{color:#395475}
+.pilot-panel{padding:20px;overflow-wrap:anywhere}
+.pilot-panel h2,.pilot-panel summary{font-size:17px;color:#002970;font-weight:800;margin-bottom:8px}
+.pilot-panel summary{cursor:pointer}
+.pilot-login{width:min(100%,500px);margin:35px auto}
+.pilot-form{display:grid;gap:10px;padding-top:12px}
+.pilot-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pilot-login .pilot-fields{grid-template-columns:1fr}
+.pilot-form label{display:grid;gap:5px;font-weight:700;color:#26456b;min-width:0;font-size:.88rem}
+.pilot-form input:not([type=checkbox]),.pilot-form select,.pilot-form textarea{background:#fff;border:1px solid #c5d7e8;border-radius:8px;padding:8px 10px;width:100%;min-width:0;color:#0e284a}
+.pilot-form :is(input,textarea,select):focus-visible{outline:2px solid #002970;outline-offset:2px}
+.pilot-form .primary-button{justify-self:start}
+.pilot-form .pilot-wide{grid-column:1/-1}
+.pilot-form .pilot-check{display:flex;align-items:baseline}
+.pilot-warning{color:#9a5510}
+.pilot-list{margin:0;padding:0}
+.pilot-list li{border-top:1px solid #e0e9f4;padding:9px 0;color:#395475}
+.pilot-panel a{color:#002970;text-decoration:underline;text-underline-offset:3px}
+.pilot-document{border-bottom:1px solid #e0e9f4;padding:8px 0}
+.pilot-document details{margin:8px 0 0 12px}
+.pilot-document details summary{font-size:.9rem}
+.pilot-page-text{white-space:pre-wrap;max-height:220px;overflow:auto;font-size:.86rem;background:#f5f9fe;padding:10px}
+.pilot-links{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0}
+@media(max-width:540px){.pilot-fields{grid-template-columns:1fr}.pilot-panel{padding:14px}}
