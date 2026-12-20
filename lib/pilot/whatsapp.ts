@@ -79,7 +79,7 @@ export async function requestWhatsAppReview(member: Member, id: string, checkerI
   if (typeof messageId !== "string" || !messageId) throw new PilotError("WhatsApp did not return a message ID.", 502);
   await db.transaction(async (tx) => {
     await tx.rows("update nikaas.whatsapp_requests set provider_message=$2 where digest=$1", [digest, messageId]);
-    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'whatsapp_review_requested',$3::jsonb)",
+    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'whatsapp_review_requested',$3::text::jsonb)",
       [id, member.id, JSON.stringify({ checkerId, messageId })]);
   });
 }
@@ -129,8 +129,8 @@ async function acceptReply(message: Reply) {
       outcome: "approve", note: "Approved via WhatsApp quick reply.", member: request.checker_id,
       at: new Date().toISOString(), channel: "whatsapp", messageId: message.id,
     });
-    await tx.rows("update nikaas.cases set state='approved',decision=$2::jsonb where id=$1", [request.case_id, decision]);
-    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'checker_approved',$3::jsonb)",
+    await tx.rows("update nikaas.cases set state='approved',decision=$2::text::jsonb where id=$1", [request.case_id, decision]);
+    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'checker_approved',$3::text::jsonb)",
       [request.case_id, request.checker_id, decision]);
   }).catch((error: unknown) => {
     const duplicate = error as { code?: string; constraint?: string; constraint_name?: string };

@@ -93,7 +93,7 @@ export async function requestPilotVoice(member: Member, id: string, language: st
   if (typeof result?.execution_id !== "string") throw new PilotError("Bolna did not return a call ID.", 502);
   await db.transaction(async (tx) => {
     await tx.rows("update nikaas.voice_requests set execution_id=$2 where digest=$1", [digest, result.execution_id]);
-    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'voice_read_back_requested',$3::jsonb)",
+    await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'voice_read_back_requested',$3::text::jsonb)",
       [id, member.id, JSON.stringify({ executionId: result.execution_id })]);
   });
 }
@@ -141,8 +141,8 @@ export async function receivePilotVoice(request: Request) {
         throw new PilotError("The confirmed number or fee does not match the review.", 422);
       }
       const maker = { bill, feeApproved, confirmed, at: new Date().toISOString(), source: "bolna" };
-      await tx.rows("update nikaas.voice_requests set confirmation=$2::jsonb where digest=$1", [digest, JSON.stringify(maker)]);
-      await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'voice_read_back_confirmed',$3::jsonb)",
+      await tx.rows("update nikaas.voice_requests set confirmation=$2::text::jsonb where digest=$1", [digest, JSON.stringify(maker)]);
+      await tx.rows("insert into nikaas.events(case_id,actor,kind,data) values($1,$2,'voice_read_back_confirmed',$3::text::jsonb)",
         [id, call.maker_id, JSON.stringify(maker)]);
       return Response.json({ maker, replayed: false }, { status: 201 });
     });

@@ -80,7 +80,7 @@ async function ownedCase(db: Query, member: Member, id: string, lock = false) {
 }
 
 async function record(tx: Query, id: string, actor: Member, kind: string, data: object) {
-  await tx.rows("insert into nikaas.events(case_id, actor, kind, data) values ($1,$2,$3,$4::jsonb)",
+  await tx.rows("insert into nikaas.events(case_id, actor, kind, data) values ($1,$2,$3,$4::text::jsonb)",
     [id, actor.id, kind, JSON.stringify(data)]);
 }
 
@@ -106,7 +106,7 @@ export async function createCase(member: Member, intake: Intake) {
   if (member.role !== "exporter") throw new PilotError("Exporter access required.", 403);
   const id = randomUUID();
   await (await pilotDatabase()).transaction(async (tx) => {
-    await tx.rows("insert into nikaas.cases(id,tenant,created_by,intake) values ($1,$2,$3,$4::jsonb)",
+    await tx.rows("insert into nikaas.cases(id,tenant,created_by,intake) values ($1,$2,$3,$4::text::jsonb)",
       [id, member.tenant, member.id, JSON.stringify(intake)]);
     await record(tx, id, member, "case_created", { consent: "pilot-case-processing-v1" });
   });
@@ -137,7 +137,7 @@ export async function attachDocument(member: Member, id: string, kind: DocumentS
     if (total >= 12) throw new PilotError("This case already has 12 evidence files.");
     const documentId = randomUUID();
     await tx.rows(`insert into nikaas.documents(id,case_id,kind,name,digest,source,pages)
-      values ($1,$2,$3,$4,$5,$6,$7::jsonb)`, [documentId, id, kind, name, digest, Buffer.from(bytes), JSON.stringify(pages)]);
+      values ($1,$2,$3,$4,$5,$6,$7::text::jsonb)`, [documentId, id, kind, name, digest, Buffer.from(bytes), JSON.stringify(pages)]);
     const ocrPages = pages.filter((page) => page.method === "ocr").map((page) => page.page);
     await record(tx, id, member, "evidence_attached", { documentId, kind, digest, ocrPages });
     return documentId;
@@ -176,7 +176,7 @@ export async function submitReview(member: Member, id: string, review: z.infer<t
       throw new PilotError("Explain the bank fee, amount variance or purpose code mismatch.");
     }
     const reviewed = { ...review, invoiceInr: rule.inr, varianceUsd: varianceCents / 100, route: rule.inr > PA_CB_LIMIT ? "direct-wire" : "pa-cb" };
-    await tx.rows("update nikaas.cases set state='review', review=$2::jsonb, decision=null, bank=null where id=$1", [id, JSON.stringify(reviewed)]);
+    await tx.rows("update nikaas.cases set state='review', review=$2::text::jsonb, decision=null, bank=null where id=$1", [id, JSON.stringify(reviewed)]);
     await record(tx, id, member, "review_submitted", reviewed);
   });
 }
@@ -197,7 +197,7 @@ export async function decideReview(member: Member, id: string, input: z.infer<ty
     if (input.outcome === "approve") await requireVoiceReady(tx, id);
     const decision = { ...input, member: member.id, at: new Date().toISOString() };
     const state = input.outcome === "approve" ? "approved" : "rework";
-    await tx.rows("update nikaas.cases set state=$2,decision=$3::jsonb where id=$1", [id, state, JSON.stringify(decision)]);
+    await tx.rows("update nikaas.cases set state=$2,decision=$3::text::jsonb where id=$1", [id, state, JSON.stringify(decision)]);
     await record(tx, id, member, state === "approved" ? "checker_approved" : "checker_requested_rework", decision);
   });
 }
@@ -210,7 +210,7 @@ export async function recordBankStatus(member: Member, id: string, input: z.infe
       throw new PilotError("Bank status does not follow the current case state.", 409);
     }
     const bank = { ...input, member: member.id, at: new Date().toISOString() };
-    await tx.rows("update nikaas.cases set state=$2,bank=$3::jsonb where id=$1", [id, input.outcome, JSON.stringify(bank)]);
+    await tx.rows("update nikaas.cases set state=$2,bank=$3::text::jsonb where id=$1", [id, input.outcome, JSON.stringify(bank)]);
     await record(tx, id, member, `bank_${input.outcome}_recorded`, bank);
   });
 }
