@@ -25,7 +25,33 @@
 
 Nikaas is a proposed export collections and reconciliation platform for Indian small businesses. It connects an inbound export receipt to the invoice, shipping bill, remittance advice and supporting evidence behind it, then prepares a reviewable closure pack for the exporter and its authorised dealer bank.
 
-This repository currently contains the product brief and proposed reference architecture. The badges above describe the recommended stack, not technologies already implemented in this repository.
+The repository includes a functional Next.js sandbox and the reference architecture for a future pilot. The badges above describe the proposed pilot stack.
+
+## Run the sandbox
+
+Use Node.js 20.9 or newer.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Generate an export link from the sample invoice and open **Buyer link** in a second tab. The shared page shows the FX lock, sandbox payment and receipt. The exporter’s tab advances to settlement when payment is received. At settlement, choose **Inspect PDF Evidence** to locate an extracted value on the sample invoice or SWIFT MT103. A buyer opening the link on another device needs network access to the running sandbox.
+
+Use **Simulate Chaos** to replay split invoices and a $35 SWIFT deduction, the Day 260 watchdog alert, or the wrong purpose code. Open **Resolve via Voice AI** and choose **Run stage simulation**, or use **Ctrl+Shift+V** to initiate stage read-back directly. After confirmation, open the WhatsApp approval preview. The fee scenario records the full $35 deduction, shows the remaining bank charges separately, and asks the checker to approve a ₹1,800 write-off. Approval unlocks the AD Bank Closure Pack with simulated e-FIRA and IRM references, shipping evidence, the FEMA declaration, and a SHA-256 digest. The canonical audit record is printed on page 3. **Reset Demo** starts a fresh workspace.
+
+The default run uses a deterministic item catalog, ₹83.50/USD and browser stage read-back. The payment, InCA and EDPMS paths use the AD Cat-I sandbox. WhatsApp approval runs in the local preview. Quotes, idempotency records and approvals live in one Node.js process and reset when it restarts. Use synthetic case data. Item screening uses a demonstration keyword list. Day 240, Day 260 and the 270-day deadline are the prototype’s watchdog settings. Consult the official [PA Directions](https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12896) and [FEMA export regulations](https://www.rbi.org.in/Scripts/BS_FemaNotifications.aspx?Id=13277) for the regulated workflow.
+
+### Optional live services
+
+1. Copy `.env.example` to `.env.local`. Set `GROQ_API_KEY` for live HS/SAC and purpose classification with Groq. `GROQ_CLASSIFIER_MODEL` defaults to `openai/gpt-oss-20b`. With only `OPENAI_API_KEY` configured, the classifier uses `OPENAI_CLASSIFIER_MODEL` (default `gpt-4o-mini`). A server timeout or invalid response falls back to the demo catalog. If you have an FX reference service, set `NIKAAS_FX_RATE_URL` to an endpoint that returns `{"rate": 83.5}` with its current numeric USD/INR rate.
+2. Create a multilingual Bolna demo agent using the [agent prompt](integrations/bolna/agent-prompt.md). Register the [custom function example](integrations/bolna/custom-function.example.json) with the HTTPS URL of your private demo instance and the same webhook secret used by the server. Its three caller inputs follow the [blueprint tool schema](integrations/bolna/submit_edpms_closure.json). Bolna substitutes `case_id` and `idempotency_key` from the call context so a retry can use the original key. See the [Bolna custom function guide](https://www.bolna.ai/docs/tool-calling/custom-function-schema).
+3. Set `BOLNA_API_KEY`, `BOLNA_AGENT_ID`, `BOLNA_TEST_PHONE` and `BOLNA_WEBHOOK_SECRET`. The recipient is a consented Indian test phone in E.164 format. Bolna uses the account’s default outbound number unless you set `BOLNA_FROM_PHONE`. The drawer then offers **Start live call** and polls the case for the tool result. [Bolna API quickstart](https://www.bolna.ai/docs/quickstarts/api).
+4. For a local app, run `npm run bolna:relay -- 3000 3031` with the actual app and relay ports. Point your HTTPS tunnel at the relay and use its `/api/bolna/webhook` URL in the Bolna custom function. The relay serves only the authenticated POST callback.
+
+On a live test call, wait for the greeting to finish and say the complete seven-digit Shipping Bill in one utterance. Confirm the digit read-back and SWIFT deduction separately. If a digit is wrong, reject it and repeat the whole number. The [Bolna voice settings](integrations/bolna/voice-settings.json) give the caller more time to finish the number and use the successful maker confirmation as the hang-up condition.
+
+Run `npm run typecheck` and `npm run build` to verify the app.
 
 ## The problem
 
@@ -225,7 +251,7 @@ Also measure document extraction accuracy, suggested match acceptance, median re
 
 ## Repository status
 
-This repository currently holds the product brief and reference architecture. Application code, deployment configuration, partner integrations and production controls have not yet been added.
+The sandbox application is in `app/`, `components/` and `lib/`. The pilot architecture above describes the downstream bank integration and production controls.
 
 ## License
 

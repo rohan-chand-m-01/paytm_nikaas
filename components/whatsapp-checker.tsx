@@ -1,0 +1,73 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Check, CircleCheck, MessageCircle, ShieldCheck } from "lucide-react";
+import { inr, MERCHANT, SELF_DECLARATION, usd } from "@/lib/nikaas";
+import type { SettlementDetails } from "@/lib/settlement";
+import type { VoiceAccess } from "@/lib/use-voice-session";
+import { useNikaasStore } from "@/lib/use-nikaas-store";
+import { Overlay } from "./overlay";
+
+export function WhatsAppChecker({ details, access, onClose }: {
+  details: SettlementDetails; access: VoiceAccess | null; onClose: () => void;
+}) {
+  const { maker, checker, approve } = useNikaasStore();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  const buttonLabel = details.writeoffInr
+    ? `Approve ₹${details.writeoffInr.toLocaleString("en-IN")} Fee Write-off` : "Approve closure";
+
+  async function confirm() {
+    if (!maker || !access || pending || checker) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/settlement/checker", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-stage-token": access.token },
+        body: JSON.stringify({ case_id: access.caseId, approved: true }), signal: controller.signal,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      if (!controller.signal.aborted) approve(data.checker);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Could not record the approval.");
+    } finally {
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  return <Overlay kind="checker" id="checker-title" title="WhatsApp approval" icon={<MessageCircle size={21} />}
+    subtitle="MSME checker preview · Sandbox" onClose={onClose}>
+    <div className="checker-body">
+      <div className="phone-preview">
+        <div className="phone-top"><div className="phone-earpiece" /><span className="phone-brand-icon"><MessageCircle size={20} /></span>
+          <span><strong>Paytm Nikaas</strong><small>Merchant approval</small></span><ShieldCheck size={17} className="phone-shield" />
+        </div>
+        <div className="phone-conversation">
+          <div className="phone-message">
+            <strong>Settlement review</strong>
+            <p>{MERCHANT}, confirm the closure details for your {usd(details.amount)} export receipt.</p>
+            <dl>
+              <div><dt>Evidence</dt><dd>{maker?.shipping_bill_no === SELF_DECLARATION ? "Quarterly declaration" : `SB-${maker?.shipping_bill_no}`}</dd></div>
+              {details.feeUsd > 0 && <><div><dt>SWIFT charges</dt><dd>{usd(details.feeUsd)}</dd></div><div><dt>Fee write-off</dt><dd>{inr(details.writeoffInr)}</dd></div>
+                <div><dt>Bank fees recorded separately</dt><dd>{inr(details.separatelyRecordedFeeInr)}</dd></div></>}
+              <div><dt>Purpose code</dt><dd>{details.expectedPurpose}</dd></div>
+            </dl>
+            <span className="phone-verified"><Check size={13} /> Maker read-back confirmed</span>
+          </div>
+          {checker && <div className="phone-reply"><Check size={14} /> Checker approval recorded</div>}
+        </div>
+        <div className="phone-actions">
+          {checker ? <button type="button" onClick={onClose}><CircleCheck size={18} /> Return to Closure Pack</button>
+            : <button type="button" disabled={!access || pending || !maker} onClick={confirm}><Check size={17} /> {pending ? "Recording approval…" : buttonLabel}</button>}
+          {error && <p className="error-text" role="alert">{error}</p>}
+        </div>
+      </div>
+    </div>
+  </Overlay>;
+}

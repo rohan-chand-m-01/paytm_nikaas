@@ -1,0 +1,24 @@
+{
+  "name": "submit_edpms_closure",
+  "description": "Record the exporter's explicitly confirmed read-back and any SWIFT fee consent for AD bank review.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "shipping_bill_no": {
+        "type": "string",
+        "description": "Seven separately confirmed Shipping Bill digits or SELF_DECL_10L after confirmation of an eligible quarterly declaration.",
+        "pattern": "^(?:[0-9]{7}|SELF_DECL_10L)$"
+      },
+      "fee_writeoff_approved": {
+        "type": "boolean",
+        "description": "True only if the merchant verbally confirmed the stated SWIFT deduction. For a zero-fee case return false."
+      },
+      "verified_digits_readback": {
+        "type": "boolean",
+        "description": "True only after repeating all seven digits individually or reading back the eligible declaration and receiving explicit affirmative confirmation."
+      }
+    },
+    "required": ["shipping_bill_no", "fee_writeoff_approved", "verified_digits_readback"]
+  }
+}

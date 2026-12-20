@@ -1,0 +1,32 @@
+{
+  "name": "submit_edpms_closure",
+  "description": "Record the confirmed shipping evidence and any approved SWIFT deduction after explicit verbal read-back.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "case_id": { "type": "string", "description": "Injected Paytm Nikaas settlement case ID." },
+      "idempotency_key": { "type": "string", "description": "Injected stable key for this outbound call." },
+      "shipping_bill_no": { "type": "string", "description": "Confirmed seven digits or SELF_DECL_10L for an eligible declaration." },
+      "fee_writeoff_approved": { "type": "boolean", "description": "True only after the merchant explicitly accepts the stated non-zero SWIFT deduction." },
+      "verified_digits_readback": { "type": "boolean", "description": "True only after repeating all seven digits or the eligible declaration and receiving an explicit yes." }
+    },
+    "required": ["case_id", "idempotency_key", "shipping_bill_no", "fee_writeoff_approved", "verified_digits_readback"]
+  },
+  "key": "custom_task",
+  "value": {
+    "method": "POST",
+    "url": "https://YOUR-DEMO-HOST/api/bolna/webhook",
+    "headers": {
+      "Content-Type": "application/json",
+      "x-bolna-secret": "YOUR_BOLNA_WEBHOOK_SECRET"
+    },
+    "param": {
+      "case_id": "%(case_id)s",
+      "idempotency_key": "%(idempotency_key)s",
+      "shipping_bill_no": "%(shipping_bill_no)s",
+      "fee_writeoff_approved": "%(fee_writeoff_approved)s",
+      "verified_digits_readback": "%(verified_digits_readback)s"
+    }
+  }
+}

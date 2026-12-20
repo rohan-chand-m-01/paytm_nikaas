@@ -1,0 +1,11 @@
+{
+  "welcome": "This is Nikaas Sahayak. After this prompt, please say all seven Shipping Bill digits in one breath, without pauses.",
+  "endpointing_ms": 1400,
+  "task_config": {
+    "incremental_delay": 1500,
+    "check_if_user_online": false,
+    "hangup_after_LLMCall": true,
+    "call_cancellation_prompt": "End the call immediately after the assistant says the closing line Confirmation saved. Goodbye. This line is reserved for an accepted submit_edpms_closure result. A caller's yes or a pending or failed submission is never the closing signal. Do not wait for another user turn or ask a follow-up after the closing line.",
+    "interruptible_hangup_message": false
+  }
+}
