@@ -286,10 +286,13 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .phone-verified, .phone-reply { display: flex; align-items: center; gap: 5px; font-weight: 750; color: #076548; font-size: 11px; }
 .phone-verified { margin-top: 8px; }
 .phone-reply { justify-self: end; background: #d5fae3; padding: 7px 9px; border-radius: 8px 8px 0 8px; }
+.phone-reply.rejected { color: #a51b1b; background: #fee2e2; }
+.phone-reply.waiting { color: #744b00; background: #fef3c7; }
 .phone-actions { padding: 12px; }
 .phone-actions button { width: 100%; min-height: 40px; padding: 0 7px; display: flex; align-items: center; justify-content: center; gap: 6px; background: #127452; color: white; border-radius: 7px; font-size: 12px; font-weight: 850; }
 .phone-actions button:not(:disabled):hover { background: #08563c; }
 .phone-actions button:disabled { opacity: .55; }
+.phone-actions button.secondary-button { color: var(--color-paytm-navy); background: #fff; border: 1px solid #d7e4f3; margin-top: 7px; }
 
 .buyer-mode { color: #b8efff; border-color: #517bb7; background: #173f82; }
 .buyer-page { max-width: 500px; width: calc(100% - 28px); margin: clamp(30px, 9vh, 86px) auto 32px; }

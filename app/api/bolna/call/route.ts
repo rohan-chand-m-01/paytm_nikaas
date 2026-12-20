@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BUYER, MERCHANT } from "@/lib/nikaas";
-import { findSession, liveAvailable, matchesSecret, reserveLiveCall, validCaseId } from "@/lib/voice-session";
+import { findSession, liveAvailable, matchesSecret, mutateSession, reserveLiveCall, validCaseId } from "@/lib/voice-session";
 
 const languages = new Set(["Hinglish", "English", "Tamil", "Kannada"]);
 const retryableMessages: Record<string, string> = {
@@ -38,7 +38,7 @@ async function readExecution(executionId: string) {
 
 export async function GET(request: Request) {
   const caseId = new URL(request.url).searchParams.get("case_id");
-  const session = caseId && findSession(caseId);
+  const session = caseId ? await findSession(caseId) : undefined;
   if (!session || !matchesSecret(request.headers.get("x-stage-token"), session.token)) {
     return Response.json({ error: "This voice session is unavailable." }, { status: 404 });
   }
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   if (!validCaseId(payload?.case_id) || !languages.has(payload?.language)) {
     return Response.json({ error: "A valid voice case and language are required." }, { status: 400 });
   }
-  const session = findSession(payload.case_id);
+  const session = await findSession(payload.case_id);
   if (!session || !matchesSecret(request.headers.get("x-stage-token"), session.token)) {
     return Response.json({ error: "This voice session is unavailable." }, { status: 404 });
   }
@@ -72,12 +72,19 @@ export async function POST(request: Request) {
       return Response.json({ error: "The previous call has not ended with a retryable status." }, { status: 409 });
     }
   }
-  if (!reserveLiveCall()) return Response.json({ error: "A recent call is still active. Use the stage simulation or retry in one minute." }, { status: 429 });
+  if (!await reserveLiveCall()) return Response.json({ error: "A recent call is still active. Use the stage simulation or retry in one minute." }, { status: 429 });
 
   const previousLiveKey = session.liveKey;
   const idempotencyKey = randomUUID();
-  session.callStarting = true;
-  session.liveKey = idempotencyKey;
+  let startError = "";
+  const starting = await mutateSession(payload.case_id, (current) => {
+    if (current.maker) { startError = "The maker has already confirmed this case."; return; }
+    if (current.callStarting) { startError = "Bolna is already starting a call for this case."; return; }
+    if (current.executionId !== previousExecution) { startError = "This settlement case changed. Refresh it and try again."; return; }
+    current.callStarting = true;
+    current.liveKey = idempotencyKey;
+  });
+  if (!starting || startError) return Response.json({ error: startError || "This settlement case is unavailable." }, { status: 409 });
   const sender = process.env.BOLNA_FROM_PHONE?.trim();
   try {
     const response = await fetch("https://api.bolna.ai/call", {
@@ -105,15 +112,22 @@ export async function POST(request: Request) {
     });
     const result = await response.json();
     if (response.ok && typeof result.execution_id === "string") {
-      session.executionId = result.execution_id;
-      return Response.json({ execution_id: session.executionId, status: "queued" });
+      await mutateSession(payload.case_id, (current) => {
+        if (current.liveKey !== idempotencyKey) return;
+        current.executionId = result.execution_id;
+        current.callStarting = false;
+      });
+      return Response.json({ execution_id: result.execution_id, status: "queued" });
     }
     console.warn("[Bolna] Call start did not return an execution", { status: response.status });
   } catch {
     // Keep the offline fallback available even if telephony is unreachable.
   } finally {
-    session.callStarting = false;
-    if (session.executionId === previousExecution && !session.maker) session.liveKey = previousLiveKey;
+    await mutateSession(payload.case_id, (current) => {
+      if (current.liveKey !== idempotencyKey) return;
+      current.callStarting = false;
+      if (current.executionId === previousExecution && !current.maker) current.liveKey = previousLiveKey;
+    });
   }
   return Response.json({ error: "Bolna could not confirm the call. Use the stage simulation." }, { status: 502 });
 }

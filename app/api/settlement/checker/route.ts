@@ -1,16 +1,20 @@
-import { findSession, matchesSecret, validCaseId } from "@/lib/voice-session";
+import { matchesSecret, mutateSession, validCaseId } from "@/lib/voice-session";
 
 export async function POST(request: Request) {
   const data = await request.json().catch(() => null);
   if (!validCaseId(data?.case_id) || data?.approved !== true) {
     return Response.json({ error: "Explicit checker approval is required." }, { status: 400 });
   }
-  const session = findSession(data.case_id);
+  let failure = "";
+  const session = await mutateSession(data.case_id, (current) => {
+    if (!matchesSecret(request.headers.get("x-stage-token"), current.token)) { failure = "The settlement case is unavailable."; return; }
+    if (!current.maker) { failure = "Complete the maker read-back first."; return; }
+    current.checker ??= { approvedAt: new Date().toISOString(), writeoffInr: current.details.writeoffInr };
+    current.whatsappStatus = "approved";
+  });
   if (!session || !matchesSecret(request.headers.get("x-stage-token"), session.token)) {
     return Response.json({ error: "The settlement case is unavailable." }, { status: 404 });
   }
-  if (!session.maker) return Response.json({ error: "Complete the maker read-back first." }, { status: 409 });
-
-  session.checker ??= { approvedAt: new Date().toISOString(), writeoffInr: session.details.writeoffInr };
+  if (failure) return Response.json({ error: failure }, { status: 409 });
   return Response.json({ checker: session.checker });
 }

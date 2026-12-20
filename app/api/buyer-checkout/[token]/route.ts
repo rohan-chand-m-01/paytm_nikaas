@@ -1,6 +1,7 @@
 import { getFxReference } from "@/lib/fx-reference";
 import { buyerQuoteDetails, captureQuote, findBuyerQuote, renewQuote } from "@/lib/quote-store";
 import type { Quote } from "@/lib/nikaas";
+import { captureSandboxQuote, findSandboxBuyerQuote, renewSandboxQuote, sandboxPersistenceEnabled } from "@/lib/sandbox-state";
 
 type Context = { params: Promise<{ token: string }> };
 const headers = { "Cache-Control": "private, no-store" };
@@ -17,7 +18,7 @@ export async function POST(request: Request, { params }: Context) {
     return Response.json({ error: "Choose a checkout action." }, { status: 400, headers });
   }
 
-  const current = findBuyerQuote(token);
+  const current = sandboxPersistenceEnabled() ? await findSandboxBuyerQuote(token) : findBuyerQuote(token);
   if (!current) return unavailable();
   if (current.paidAt) return result(current, token);
 
@@ -28,7 +29,7 @@ export async function POST(request: Request, { params }: Context) {
         quote: buyerQuoteDetails(current, token),
       }, { status: 409, headers });
     }
-    const capture = captureQuote(current.quote_id);
+    const capture = sandboxPersistenceEnabled() ? await captureSandboxQuote(current.quote_id) : captureQuote(current.quote_id);
     return capture.quote ? result(capture.quote, token) : Response.json(
       { error: capture.error, quote: buyerQuoteDetails(current, token) },
       { status: capture.status, headers },
@@ -37,7 +38,7 @@ export async function POST(request: Request, { params }: Context) {
 
   if (Date.now() < current.expiresAt) return result(current, token);
   const reference = await getFxReference();
-  const refreshed = renewQuote(current.quote_id, reference.rate);
+  const refreshed = sandboxPersistenceEnabled() ? await renewSandboxQuote(current.quote_id, reference.rate) : renewQuote(current.quote_id, reference.rate);
   return refreshed ? result(refreshed, token) : Response.json(
     { error: "The new exchange rate places this export above the PA-CB ceiling. Ask the exporter for AD Category-I direct wire instructions." },
     { status: 422, headers },

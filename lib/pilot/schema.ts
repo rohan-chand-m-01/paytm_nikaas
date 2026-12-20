@@ -1,4 +1,5 @@
 import { mockSchema } from "../mock/schema";
+import { sandboxSchema } from "../sandbox-schema";
 
 export const pilotSchema = `
 create schema if not exists nikaas;
@@ -79,4 +80,5 @@ create table if not exists nikaas.voice_requests (
 );
 create index if not exists pilot_voice_cooldown on nikaas.voice_requests(maker_id,created_at desc);
 ${mockSchema}
+${sandboxSchema}
 `;

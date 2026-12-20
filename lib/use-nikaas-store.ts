@@ -15,6 +15,7 @@ type Flow = {
   checkerOpen: boolean;
   maker: Maker | null;
   checker: Checker | null;
+  whatsappStatus: "pending" | "approved" | "rejected" | null;
 };
 
 type Actions = {
@@ -25,6 +26,7 @@ type Actions = {
   setPanel: (panel: "evidenceOpen" | "voiceOpen" | "checkerOpen", open: boolean) => void;
   setMaker: (maker: Maker) => void;
   approve: (checker: Checker) => void;
+  setWhatsAppStatus: (status: "pending" | "approved" | "rejected" | null) => void;
   backToDraft: () => void;
   reset: () => void;
 };
@@ -43,6 +45,7 @@ const initialFlow: Flow = {
   checkerOpen: false,
   maker: null,
   checker: null,
+  whatsappStatus: null,
 };
 
 export const useNikaasStore = create<Flow & Actions>()((set) => ({
@@ -64,6 +67,7 @@ export const useNikaasStore = create<Flow & Actions>()((set) => ({
   setPanel: (panel, open) => set({ [panel]: open }),
   setMaker: (maker) => set((state) => state.maker ? state : { maker }),
   approve: (checker) => set((state) => state.maker && !state.checker ? { checker } : state),
+  setWhatsAppStatus: (whatsappStatus) => set({ whatsappStatus }),
   backToDraft: () => set((state) => ({
     ...initialFlow, draft: state.draft, revision: state.revision + 1,
   })),

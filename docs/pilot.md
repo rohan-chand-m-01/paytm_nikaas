@@ -26,10 +26,10 @@ PA-CB eligibility still requires the approved partner policy and screening. The 
 
 ## Configure shared hosting
 
-- Provide an isolated, TLS-enabled Postgres project and set `NIKAAS_PILOT_DATABASE_URL`, `NIKAAS_PILOT_ORIGIN` to the exact HTTPS origin and `NIKAAS_PILOT_ENABLED=1`. Run the first provisioning command with `NIKAAS_PILOT_AUTO_MIGRATE=1` and the schema owner connection. Turn automatic migration off after setup. Set `NIKAAS_PILOT_DATABASE_CA` to the Supabase PEM root certificate when using its pooler.
-- The tables are in the unexposed `nikaas` schema. Keep that schema out of the Data API. Give the web app a dedicated non-owner database role with schema usage and only the privileges it needs. It reads members, inserts and deletes sessions, reads and writes cases, reads and inserts documents and events, and manages the WhatsApp and Bolna requests. Grant sequence usage for the case event identity column. Keep member provisioning under a separate administrative role. Restrict the event table to select and insert for the web app.
+- Provide an isolated, TLS-enabled Postgres project and set `NIKAAS_PILOT_DATABASE_URL`, `NIKAAS_PILOT_ORIGIN` to the exact HTTPS origin and `NIKAAS_PILOT_ENABLED=1`. Apply schema changes with `NIKAAS_PILOT_AUTO_MIGRATE=1` and the schema owner connection, then turn automatic migration off. Set `NIKAAS_PILOT_DATABASE_CA` to the Supabase PEM root certificate when using its pooler.
+- The tables are in the unexposed `nikaas` schema. Keep that schema out of the Data API. Give the web app a dedicated non-owner database role with schema usage and only the privileges it needs. It reads members, inserts and deletes sessions, reads and writes cases, reads and inserts documents and events, and manages the WhatsApp and Bolna requests. It also needs select/insert/update on `sandbox_quotes`, `sandbox_sessions`, and `sandbox_cooldowns` for the public demo's cross-instance state. Grant sequence usage for the case event identity column. Keep member provisioning under a separate administrative role. Restrict the event table to select and insert for the web app.
 - Serve the app over HTTPS. On Vercel the workspace accepts PDFs up to 4 MB per file and uses Mumbai for function execution. Use a TLS connection through the Supabase transaction pooler. Other Node hosts can accept files up to 8 MB. Configure approved backups, rollout access, retention and log handling before collecting customer evidence. Disable a member with `active=false` when revoking access. The active check covers existing sessions. Treat access-key transfer and rotation as operator tasks.
-- Live sandbox Bolna calls are disabled when the pilot is enabled unless the operator explicitly enables them with `NIKAAS_ALLOW_SANDBOX_LIVE_CALL=1`. The pilot tracks verified receipts and reviewer decisions in its own workspace.
+- Live sandbox Bolna calls are offered only when the API key, agent, webhook secret and consented test phone are configured. Calls require an explicit click in the sandbox; the pilot tracks verified receipts and reviewer decisions in its own workspace.
 
 ## Optional scanned PDF OCR
 
@@ -38,6 +38,8 @@ Set `NIKAAS_OCR_ENDPOINT` to the HTTPS origin of an approved Azure Document Inte
 ## Optional WhatsApp checker
 
 Set `TWILIO_ACCOUNT_SID` (AC…), `TWILIO_AUTH_TOKEN` (sensitive), `TWILIO_WHATSAPP_FROM` (whatsapp:+ plus the E.164 digits), and `TWILIO_CONTENT_SID` (HX…) on the server. Set the sender's incoming message webhook to POST to `https://paytm-nikaas-pilot.vercel.app/api/pilot/whatsapp/webhook`. The public origin must match `NIKAAS_PILOT_ORIGIN` for signature validation.
+
+The public sandbox at `/` has a separate callback at `/api/bolna/whatsapp/webhook`. Its Approve/Reject button payloads update the matching persisted sandbox voice session. The existing `/api/pilot/whatsapp/webhook` also dispatches sandbox button replies, so the pilot callback can stay configured for both flows.
 
 In Twilio Content Template Builder, create a `twilio/quick-reply` utility template and submit it for WhatsApp approval. Use “Review Paytm Nikaas case {{1}} and bank fee {{2}}. Tap Approve to confirm or Reject to return the case for rework.” Add **Approve** with ID `{{3}}` and **Reject** with ID `{{4}}`. The server fills both IDs with action-specific values for the same review. Provision the checker with `NIKAAS_OPTED_IN_CHECKER_PHONE` set to their consented E.164 number for that command.
 
