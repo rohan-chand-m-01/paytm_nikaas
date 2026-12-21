@@ -29,6 +29,10 @@ The repository includes a functional Next.js sandbox and the reference architect
 
 The authenticated pilot workspace at `/pilot` supports Postgres case storage, PDF evidence, manual reconciliation, checker approval and recorded bank handoff. See the [pilot setup guide](docs/pilot.md).
 
+## Watch the explainer
+
+[▶ Play the Paytm Nikaas explainer](https://paytm-nikaas-pilot.vercel.app/explainer.html) · [View the original MP4 in GitHub](public/paytm-nikaas-explainer-v4.mp4)
+
 ## Run the sandbox
 
 Use Node.js 20.9 or newer.
